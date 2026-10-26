@@ -1,0 +1,83 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+
+export const Route = createFileRoute("/auth")({
+  head: () => ({
+    meta: [
+      { title: "Sign in — Contractor payments" },
+      { name: "description", content: "Sign in to manage contractor stage payments." },
+      { property: "og:title", content: "Sign in — Contractor payments" },
+      { property: "og:description", content: "Sign in to manage contractor stage payments." },
+    ],
+  }),
+  component: AuthPage,
+});
+
+function AuthPage() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) navigate({ to: "/dashboard", replace: true });
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) navigate({ to: "/dashboard", replace: true });
+    });
+    return () => data.subscription.unsubscribe();
+  }, [navigate]);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw error;
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid min-h-screen md:grid-cols-2">
+      <div className="hidden flex-col justify-between bg-sidebar p-10 text-sidebar-foreground md:flex">
+        <div className="font-display text-lg font-semibold text-sidebar-primary">Contractor payments</div>
+        <p className="font-display text-3xl font-semibold leading-snug text-sidebar-accent-foreground">
+          Every stage checked.<br />Every payment earned.
+        </p>
+        <div className="text-xs opacity-60">Admin · Project Manager · Supervisor · Accounts · CEO</div>
+      </div>
+      <div className="flex items-center justify-center p-6">
+        <form onSubmit={submit} className="w-full max-w-sm space-y-4">
+          <div className="mb-6">
+            <h1 className="text-2xl font-semibold">Sign in</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Use the account invited by your administrator.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pw">Password</Label>
+            <Input id="pw" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+          </div>
+          <Button type="submit" className="w-full" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </Button>
+          <p className="pt-2 text-center text-sm text-muted-foreground">
+            Need access? Contact your administrator to receive an invitation.
+          </p>
+        </form>
+      </div>
+    </div>
+  );
+}

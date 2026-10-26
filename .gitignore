@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.output/
+dist/
+.wrangler/
+.tanstack/
+tmp/
+.env.local

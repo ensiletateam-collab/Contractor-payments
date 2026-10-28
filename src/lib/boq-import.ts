@@ -41,6 +41,15 @@ type Columns = {
   category: number;
 };
 
+export type AiBoqRow = {
+  description: string;
+  quantity: number | null;
+  unit: string;
+  amount: number | null;
+  rate: number | null;
+  category: string;
+};
+
 const EMPTY_COLUMNS: Columns = { description: -1, quantity: -1, unit: -1, amount: -1, rate: -1, category: -1 };
 
 function normalize(value: unknown) {
@@ -145,6 +154,22 @@ function createItem(args: {
     // leaving the quantity and rate blank, so users need to enter the quote.
     amountDetected: (args.amount !== null && args.amount > 0) || (args.rate !== null && args.rate !== undefined && args.rate > 0),
   };
+}
+
+export function mapAiBoqRows(rows: AiBoqRow[], knownCategories: string[]): BoqDraftItem[] {
+  return rows.flatMap((row, index) => {
+    const item = createItem({
+      description: row.description,
+      quantity: row.quantity,
+      unit: row.unit,
+      amount: row.amount,
+      rate: row.rate,
+      category: row.category,
+      knownCategories,
+      id: `boq-${index}`,
+    });
+    return item ? [item] : [];
+  });
 }
 
 function parseMatrix(matrix: unknown[][], knownCategories: string[], startIndex: number): BoqDraftItem[] {

@@ -19,6 +19,7 @@ import { Route as AuthenticatedPaymentsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
 import { Route as AuthenticatedSetupRouteImport } from './routes/_authenticated/setup'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as AuthenticatedBoqImportProjectIdRouteImport } from './routes/_authenticated/boq-import.$projectId'
 import { Route as AuthenticatedContractorsIndexRouteImport } from './routes/_authenticated/contractors.index'
 import { Route as AuthenticatedContractorsContractorIdRouteImport } from './routes/_authenticated/contractors.$contractorId'
 import { Route as AuthenticatedProjectsIndexRouteImport } from './routes/_authenticated/projects.index'
@@ -74,6 +75,12 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedBoqImportProjectIdRoute =
+  AuthenticatedBoqImportProjectIdRouteImport.update({
+    id: '/boq-import/$projectId',
+    path: '/boq-import/$projectId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedContractorsIndexRoute =
   AuthenticatedContractorsIndexRouteImport.update({
     id: '/contractors/',
@@ -115,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof AuthenticatedReportsRoute
   '/setup': typeof AuthenticatedSetupRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/boq-import/$projectId': typeof AuthenticatedBoqImportProjectIdRoute
   '/contractors/$contractorId': typeof AuthenticatedContractorsContractorIdRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdRoute
   '/works/$workId': typeof AuthenticatedWorksWorkIdRoute
@@ -131,6 +139,7 @@ export interface FileRoutesByTo {
   '/reports': typeof AuthenticatedReportsRoute
   '/setup': typeof AuthenticatedSetupRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/boq-import/$projectId': typeof AuthenticatedBoqImportProjectIdRoute
   '/contractors/$contractorId': typeof AuthenticatedContractorsContractorIdRoute
   '/projects/$projectId': typeof AuthenticatedProjectsProjectIdRoute
   '/works/$workId': typeof AuthenticatedWorksWorkIdRoute
@@ -149,6 +158,7 @@ export interface FileRoutesById {
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
   '/_authenticated/setup': typeof AuthenticatedSetupRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
+  '/_authenticated/boq-import/$projectId': typeof AuthenticatedBoqImportProjectIdRoute
   '/_authenticated/contractors/$contractorId': typeof AuthenticatedContractorsContractorIdRoute
   '/_authenticated/projects/$projectId': typeof AuthenticatedProjectsProjectIdRoute
   '/_authenticated/works/$workId': typeof AuthenticatedWorksWorkIdRoute
@@ -167,6 +177,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/setup'
     | '/users'
+    | '/boq-import/$projectId'
     | '/contractors/$contractorId'
     | '/projects/$projectId'
     | '/works/$workId'
@@ -183,6 +194,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/setup'
     | '/users'
+    | '/boq-import/$projectId'
     | '/contractors/$contractorId'
     | '/projects/$projectId'
     | '/works/$workId'
@@ -200,6 +212,7 @@ export interface FileRouteTypes {
     | '/_authenticated/reports'
     | '/_authenticated/setup'
     | '/_authenticated/users'
+    | '/_authenticated/boq-import/$projectId'
     | '/_authenticated/contractors/$contractorId'
     | '/_authenticated/projects/$projectId'
     | '/_authenticated/works/$workId'
@@ -286,6 +299,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/boq-import/$projectId': {
+      id: '/_authenticated/boq-import/$projectId'
+      path: '/boq-import/$projectId'
+      fullPath: '/boq-import/$projectId'
+      preLoaderRoute: typeof AuthenticatedBoqImportProjectIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/contractors/': {
       id: '/_authenticated/contractors/'
       path: '/contractors'
@@ -331,6 +351,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
   AuthenticatedSetupRoute: typeof AuthenticatedSetupRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
+  AuthenticatedBoqImportProjectIdRoute: typeof AuthenticatedBoqImportProjectIdRoute
   AuthenticatedContractorsContractorIdRoute: typeof AuthenticatedContractorsContractorIdRoute
   AuthenticatedProjectsProjectIdRoute: typeof AuthenticatedProjectsProjectIdRoute
   AuthenticatedWorksWorkIdRoute: typeof AuthenticatedWorksWorkIdRoute
@@ -345,6 +366,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
   AuthenticatedSetupRoute: AuthenticatedSetupRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
+  AuthenticatedBoqImportProjectIdRoute: AuthenticatedBoqImportProjectIdRoute,
   AuthenticatedContractorsContractorIdRoute:
     AuthenticatedContractorsContractorIdRoute,
   AuthenticatedProjectsProjectIdRoute: AuthenticatedProjectsProjectIdRoute,

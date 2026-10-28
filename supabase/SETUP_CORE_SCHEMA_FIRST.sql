@@ -14,6 +14,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text,
   email text,
+  active boolean not null default true,
   created_at timestamptz not null default now()
 );
 grant select, update on public.profiles to authenticated;
@@ -32,22 +33,43 @@ alter table public.user_roles enable row level security;
 
 create or replace function public.has_role(_user_id uuid, _role app_role)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.user_roles where user_id = _user_id and role = _role)
+  select exists (
+    select 1 from public.user_roles r join public.profiles p on p.id = r.user_id and p.active
+    where r.user_id = _user_id and r.role = _role
+  )
 $$;
 create or replace function public.has_any_role(_user_id uuid, _roles app_role[])
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.user_roles where user_id = _user_id and role = any(_roles))
+  select exists (
+    select 1 from public.user_roles r join public.profiles p on p.id = r.user_id and p.active
+    where r.user_id = _user_id and r.role = any(_roles)
+  )
 $$;
 create or replace function public.is_member(_user_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.user_roles where user_id = _user_id)
+  select exists (
+    select 1 from public.user_roles r join public.profiles p on p.id = r.user_id and p.active
+    where r.user_id = _user_id
+  )
 $$;
+
+create or replace function public.protect_profile_active_status()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.active is distinct from old.active and coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Only the server can change employee account status';
+  end if;
+  return new;
+end $$;
+drop trigger if exists protect_profile_active_status on public.profiles;
+create trigger protect_profile_active_status before update of active on public.profiles
+for each row execute function public.protect_profile_active_status();
 
 drop policy if exists "members read profiles" on public.profiles;
 create policy "members read profiles" on public.profiles for select to authenticated using (public.is_member(auth.uid()) or id = auth.uid());
 drop policy if exists "own profile update" on public.profiles;
 create policy "own profile update" on public.profiles for update to authenticated using (id = auth.uid());
-create policy "read roles" on public.user_roles for select to authenticated using (user_id = auth.uid() or public.is_member(auth.uid()));
+create policy "read roles" on public.user_roles for select to authenticated using (public.is_member(auth.uid()));
 create policy "admin add roles" on public.user_roles for insert to authenticated with check (public.has_role(auth.uid(),'admin'));
 create policy "admin remove roles" on public.user_roles for delete to authenticated using (public.has_role(auth.uid(),'admin'));
 

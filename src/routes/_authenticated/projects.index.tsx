@@ -1,13 +1,28 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ArrowUpRight, BriefcaseBusiness, FolderKanban, MapPin, Search } from "lucide-react";
-import { PageHeader, Stat } from "@/components/page-header";
+import { ArrowUpRight, FolderKanban, MapPin, Search, X } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import { useProjects, useWorksFull, summarize } from "@/lib/queries";
 import { useMe } from "@/hooks/use-me";
 import { fmtDate, inr } from "@/lib/format";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { ProjectDialog } from "@/components/project-dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/projects/")({
   head: () => ({ meta: [{ title: "Projects — Contractor payments" }] }),
@@ -31,6 +46,7 @@ function Projects() {
   const me = useMe();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
+  const [sort, setSort] = useState("recent");
 
   const projectRows = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase();
@@ -40,11 +56,21 @@ function Projects() {
         return { project, works: projectWorks, summary: summarize(projectWorks) };
       })
       .filter(({ project }) => {
-        const matchesSearch = !needle || [project.name, project.client_name, project.location]
-          .filter(Boolean).join(" ").toLocaleLowerCase().includes(needle);
+        const matchesSearch =
+          !needle ||
+          [project.name, project.client_name, project.location, projectStatusLabel(project.status)]
+            .filter(Boolean)
+            .join(" ")
+            .toLocaleLowerCase()
+            .includes(needle);
         return matchesSearch && (status === "all" || project.status === status);
+      })
+      .sort((a, b) => {
+        if (sort === "name") return a.project.name.localeCompare(b.project.name);
+        if (sort === "value") return b.summary.contract - a.summary.contract;
+        return (b.project.start_date ?? "").localeCompare(a.project.start_date ?? "");
       });
-  }, [projects, works, search, status]);
+  }, [projects, works, search, status, sort]);
 
   const portfolio = summarize(works);
   const activeCount = projects.filter((project) => project.status === "active").length;
@@ -57,31 +83,58 @@ function Projects() {
         actions={me.canManage && <ProjectDialog />}
       />
 
-      <section aria-label="Project portfolio summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Total projects" value={projects.length.toLocaleString()} />
-        <Stat label="Active projects" value={activeCount.toLocaleString()} tone="info" />
-        <Stat label="Contract value" value={inr(portfolio.contract)} />
-        <Stat label="Paid to date" value={inr(portfolio.paid)} tone="success" />
+      <section
+        aria-label="Project portfolio summary"
+        className="grid grid-cols-2 border-y border-border py-3 sm:grid-cols-4"
+      >
+        <div className="border-r border-border px-3 py-1">
+          <p className="text-xs text-muted-foreground">Total projects</p>
+          <p className="num mt-1 text-lg font-semibold">{projects.length.toLocaleString()}</p>
+        </div>
+        <div className="px-3 py-1 sm:border-r sm:border-border">
+          <p className="text-xs text-muted-foreground">Active projects</p>
+          <p className="num mt-1 text-lg font-semibold text-info">{activeCount.toLocaleString()}</p>
+        </div>
+        <div className="border-r border-border px-3 py-1">
+          <p className="text-xs text-muted-foreground">Contract value</p>
+          <p className="num mt-1 text-lg font-semibold">{inr(portfolio.contract)}</p>
+        </div>
+        <div className="px-3 py-1">
+          <p className="text-xs text-muted-foreground">Paid to date</p>
+          <p className="num mt-1 text-lg font-semibold text-success">{inr(portfolio.paid)}</p>
+        </div>
       </section>
 
-      <section className="rounded-lg border border-border bg-card p-4 sm:p-5" aria-label="Project search and filters">
-        <div className="mb-4">
-          <h2 className="font-semibold">Project directory</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Search by project, client, or location.</p>
+      <section aria-label="Project directory">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-semibold">Project directory</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Search projects, clients, locations, or status.
+            </p>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {projectRows.length} of {projects.length} projects
+          </p>
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="mb-3 flex flex-col gap-2 sm:flex-row">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label="Search projects"
-              placeholder="Search projects…"
-              className="pl-9"
+              placeholder="Search project, client, location, or status…"
+              className="h-10 border-border bg-card pl-9"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
           <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger className="w-full sm:w-48" aria-label="Filter projects by status"><SelectValue /></SelectTrigger>
+            <SelectTrigger
+              className="h-10 w-full bg-card sm:w-40"
+              aria-label="Filter projects by status"
+            >
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All statuses</SelectItem>
               <SelectItem value="active">Active</SelectItem>
@@ -89,81 +142,154 @@ function Projects() {
               <SelectItem value="completed">Completed</SelectItem>
             </SelectContent>
           </Select>
+          <Select value={sort} onValueChange={setSort}>
+            <SelectTrigger className="h-10 w-full bg-card sm:w-44" aria-label="Sort projects">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recent">Recently started</SelectItem>
+              <SelectItem value="name">Project name</SelectItem>
+              <SelectItem value="value">Contract value</SelectItem>
+            </SelectContent>
+          </Select>
+          {(search || status !== "all") && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-10"
+              onClick={() => {
+                setSearch("");
+                setStatus("all");
+              }}
+            >
+              <X className="mr-1.5 h-4 w-4" />
+              Clear
+            </Button>
+          )}
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">Showing {projectRows.length} of {projects.length} projects</p>
       </section>
 
       {projectsLoading || worksLoading ? (
-        <div className="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-foreground">Loading projects…</div>
+        <div className="border-y border-border px-4 py-12 text-center text-sm text-muted-foreground">
+          Loading projects…
+        </div>
       ) : projectsError ? (
-        <div className="rounded-lg border border-destructive/30 bg-card p-8 text-center text-sm text-destructive">Projects could not be loaded. Please refresh and try again.</div>
+        <div className="border-y border-destructive/30 px-4 py-8 text-sm text-destructive">
+          Projects could not be loaded. Please refresh and try again.
+        </div>
       ) : projectRows.length === 0 ? (
-        <div className="rounded-lg border border-border bg-card p-10 text-center">
-          {projects.length === 0 ? <FolderKanban className="mx-auto h-8 w-8 text-muted-foreground" /> : <Search className="mx-auto h-8 w-8 text-muted-foreground" />}
-          <h3 className="mt-3 font-medium">{projects.length === 0 ? "No projects yet" : "No matching projects"}</h3>
+        <div className="border-y border-border px-4 py-12 text-center">
+          {projects.length === 0 ? (
+            <FolderKanban className="mx-auto h-8 w-8 text-muted-foreground" />
+          ) : (
+            <Search className="mx-auto h-8 w-8 text-muted-foreground" />
+          )}
+          <h3 className="mt-3 font-medium">
+            {projects.length === 0 ? "No projects yet" : "No matching projects"}
+          </h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            {projects.length === 0 ? "Create a project to start organizing work and payments." : "Try a different search or status filter."}
+            {projects.length === 0
+              ? "Create a project to start organizing work and payments."
+              : "Try a different search or status filter."}
           </p>
-          {projects.length === 0 && me.canManage && <div className="mt-4"><ProjectDialog /></div>}
+          {projects.length === 0 && me.canManage && (
+            <div className="mt-4">
+              <ProjectDialog />
+            </div>
+          )}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-          {projectRows.map(({ project, works: projectWorks, summary }) => {
-            const progress = summary.contract > 0 ? Math.min(100, Math.round((summary.paid / summary.contract) * 100)) : 0;
-            return (
-              <Link
-                key={project.id}
-                to="/projects/$projectId"
-                params={{ projectId: project.id }}
-                className="group flex min-w-0 flex-col rounded-lg border border-border bg-card p-5 transition-colors hover:border-primary/50 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <BriefcaseBusiness className="h-3.5 w-3.5" />
-                      <span>PROJECT</span>
-                    </div>
-                    <h3 className="mt-2 truncate font-display text-lg font-semibold group-hover:text-primary">{project.name}</h3>
-                  </div>
-                  <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${projectStatusStyle(project.status)}`}>
-                    {projectStatusLabel(project.status)}
-                  </span>
-                </div>
-
-                <div className="mt-3 min-h-10 text-sm text-muted-foreground">
-                  {project.client_name && <p className="truncate">{project.client_name}</p>}
-                  {project.location && <p className="mt-1 flex items-center gap-1.5 truncate"><MapPin className="h-3.5 w-3.5 shrink-0" />{project.location}</p>}
-                  {!project.client_name && !project.location && <p>Client and location not provided</p>}
-                </div>
-
-                <div className="mt-5 grid grid-cols-2 gap-3 rounded-md bg-muted/40 p-3">
-                  <div className="min-w-0">
-                    <p className="text-xs text-muted-foreground">Contract value</p>
-                    <p className="num mt-1 truncate font-semibold">{inr(summary.contract)}</p>
-                  </div>
-                  <div className="min-w-0 border-l border-border pl-3">
-                    <p className="text-xs text-muted-foreground">Paid to date</p>
-                    <p className="num mt-1 truncate font-semibold text-success">{inr(summary.paid)}</p>
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-muted-foreground">Payment progress</span>
-                    <span className="font-medium">{progress}%</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label={`${project.name} payment progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-                    <div className="h-full rounded-full bg-success transition-[width]" style={{ width: `${progress}%` }} />
-                  </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-                  <span>{projectWorks.length} {projectWorks.length === 1 ? "work item" : "work items"}{project.start_date ? ` · Started ${fmtDate(project.start_date)}` : ""}</span>
-                  <span className="inline-flex shrink-0 items-center gap-1 font-medium text-foreground group-hover:text-primary">View project <ArrowUpRight className="h-3.5 w-3.5" /></span>
-                </div>
-              </Link>
-            );
-          })}
+        <div className="overflow-x-auto border-y border-border bg-card">
+          <Table className="min-w-[900px]">
+            <TableHeader className="bg-muted/40">
+              <TableRow>
+                <TableHead className="pl-4">Project</TableHead>
+                <TableHead>Client & location</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Work items</TableHead>
+                <TableHead className="text-right">Contract value</TableHead>
+                <TableHead className="text-right">Paid to date</TableHead>
+                <TableHead>Payment progress</TableHead>
+                <TableHead className="pr-4 text-right">Started</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {projectRows.map(({ project, works: projectWorks, summary }) => {
+                const progress =
+                  summary.contract > 0
+                    ? Math.min(100, Math.round((summary.paid / summary.contract) * 100))
+                    : 0;
+                return (
+                  <TableRow key={project.id} className="group">
+                    <TableCell className="pl-4">
+                      <Link
+                        to="/projects/$projectId"
+                        params={{ projectId: project.id }}
+                        className="font-medium text-foreground hover:text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {project.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <div className="font-medium">
+                        {project.client_name || (
+                          <span className="font-normal text-muted-foreground">No client</span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                        {project.location ? (
+                          <>
+                            <MapPin className="h-3 w-3" />
+                            {project.location}
+                          </>
+                        ) : (
+                          "Location not provided"
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${projectStatusStyle(project.status)}`}
+                      >
+                        {projectStatusLabel(project.status)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{projectWorks.length}</TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">
+                      {inr(summary.contract)}
+                    </TableCell>
+                    <TableCell className="text-right font-medium tabular-nums text-success">
+                      {inr(summary.paid)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary">
+                          <div
+                            className="h-full rounded-full bg-success"
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+                        <span className="w-9 text-xs tabular-nums text-muted-foreground">
+                          {progress}%
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="pr-4 text-right text-muted-foreground">
+                      {project.start_date ? fmtDate(project.start_date) : "—"}
+                      <Link
+                        aria-label={`View ${project.name}`}
+                        to="/projects/$projectId"
+                        params={{ projectId: project.id }}
+                        className="ml-3 inline-flex align-middle text-foreground opacity-60 hover:text-primary hover:opacity-100"
+                      >
+                        <ArrowUpRight className="h-4 w-4" />
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         </div>
       )}
     </div>

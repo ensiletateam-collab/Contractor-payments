@@ -4,7 +4,7 @@ import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Stat } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { useCategories, useContractors, useWorksFull, summarize } from "@/lib/queries";
+import { useCategories, useContractors, useWorksFull, summarize, type WorkFull } from "@/lib/queries";
 import { useMe } from "@/hooks/use-me";
 import { errMsg, fmtDate, inr } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,39 @@ function ProjectPage() {
   });
   const { data: all = [], isLoading: worksLoading, error: worksError } = useWorksFull();
   const works = all.filter((w) => w.project_id === projectId);
+  const { data: archivedWorks = [] } = useQuery({
+    queryKey: ["archived-boq-works", projectId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("works")
+        .select("*, projects(name), contractors(name), work_categories(name), stages(id,seq,name,amount,status)")
+        .eq("project_id", projectId).eq("boq_active", false).order("created_at");
+      if (error) throw error;
+      return (data ?? []) as unknown as WorkFull[];
+    },
+  });
+  const { data: progressLogs = [] } = useQuery({
+    queryKey: ["project-work-progress", projectId, [...works, ...archivedWorks].map((work) => work.id)],
+    enabled: works.length + archivedWorks.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("work_progress_logs")
+        .select("work_id,progress_percent,progress_date,created_at")
+        .in("work_id", [...works, ...archivedWorks].map((work) => work.id))
+        .order("progress_date", { ascending: false })
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const latestProgress = new Map<string, number>();
+  for (const entry of progressLogs) {
+    if (!latestProgress.has(entry.work_id)) latestProgress.set(entry.work_id, Number(entry.progress_percent));
+  }
+  const categoryGroups = new Map<string, typeof works>();
+  for (const work of works) {
+    const category = work.work_categories?.name ?? "Uncategorised work";
+    categoryGroups.set(category, [...(categoryGroups.get(category) ?? []), work]);
+  }
   const s = summarize(works);
   if (projectLoading || worksLoading)
     return (
@@ -83,7 +116,11 @@ function ProjectPage() {
   if (projectError || worksError || !project)
     return (
       <div className="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-        This project could not be found or loaded. Please refresh and try again.
+        {worksError
+          ? `Project Work items could not load: ${errMsg(worksError)}`
+          : projectError
+            ? `Project details could not load: ${errMsg(projectError)}`
+            : "This project could not be found. Please refresh and try again."}
       </div>
     );
   const progress = s.contract > 0 ? Math.min(100, Math.round((s.paid / s.contract) * 100)) : 0;
@@ -209,7 +246,7 @@ function ProjectPage() {
           <div>
             <h2 className="text-lg font-semibold">Works & estimates</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Contractor assignments and payment stages for this project.
+              Contractor assignments and payment stages for this project. Open a work item to add or edit its payment stages.
             </p>
           </div>
           <span className="text-sm text-muted-foreground">
@@ -230,98 +267,103 @@ function ProjectPage() {
             )}
           </div>
         ) : (
-          <div className="grid gap-4 xl:grid-cols-2">
-            {works.map((w) => {
-              const ws = summarize([w]);
-              const stages = [...w.stages].sort((a, b) => a.seq - b.seq);
-              const workProgress =
-                ws.contract > 0 ? Math.min(100, Math.round((ws.paid / ws.contract) * 100)) : 0;
+          <div className="space-y-6">
+            {[...categoryGroups.entries()].map(([category, categoryWorks]) => {
+              const parents = new Map<string, typeof categoryWorks>();
+              for (const work of categoryWorks) {
+                const parentKey = work.boq_parent_item_key ?? work.id;
+                parents.set(parentKey, [...(parents.get(parentKey) ?? []), work]);
+              }
               return (
-                <Link
-                  key={w.id}
-                  to="/works/$workId"
-                  params={{ workId: w.id }}
-                  className="group flex min-w-0 flex-col rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        {w.work_categories?.name ?? "Uncategorised work"}
-                      </span>
-                      <h3 className="mt-1 truncate font-display text-lg font-semibold group-hover:text-primary">
-                        {w.title}
-                      </h3>
-                      <p className="mt-1 truncate text-sm text-muted-foreground">
-                        {w.contractors?.name ?? "No contractor assigned"}
-                      </p>
-                      {w.quantity != null && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          BOQ quantity: {w.quantity} {w.unit ?? ""}
-                        </p>
-                      )}
-                    </div>
-                    <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-md bg-muted/40 p-3">
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">Contract</p>
-                      <p className="num mt-1 truncate text-sm font-semibold">
-                        {inr(w.contract_amount)}
-                      </p>
-                    </div>
-                    <div className="min-w-0 border-l border-border pl-2">
-                      <p className="text-xs text-muted-foreground">Paid</p>
-                      <p className="num mt-1 truncate text-sm font-semibold text-success">
-                        {inr(ws.paid)}
-                      </p>
-                    </div>
-                    <div className="min-w-0 border-l border-border pl-2">
-                      <p className="text-xs text-muted-foreground">Balance</p>
-                      <p className="num mt-1 truncate text-sm font-semibold">{inr(ws.balance)}</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4">
-                    <div className="mb-1.5 flex justify-between text-xs">
-                      <span className="text-muted-foreground">Payment progress</span>
-                      <span className="font-medium">{workProgress}%</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-secondary">
-                      <div
-                        className="h-full rounded-full bg-success"
-                        style={{ width: `${workProgress}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
-                    {stages.length === 0 ? (
-                      <span className="text-xs text-muted-foreground">
-                        No payment stages defined
-                      </span>
-                    ) : (
-                      stages.map((stage) => (
-                        <div
-                          key={stage.id}
-                          className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1.5 text-xs"
-                        >
-                          <span className="max-w-32 truncate font-medium">
-                            {stage.seq}. {stage.name}
-                          </span>
-                          <span className="num text-muted-foreground">{inr(stage.amount)}</span>
-                          <StatusBadge status={stage.status} />
+                <section key={category} aria-label={`${category} works`} className="space-y-3">
+                  <h3 className="border-b border-border pb-2 font-semibold">{category}</h3>
+                  {[...parents.entries()].map(([parentKey, children]) => {
+                    const isBreakup = children.some((work) => Boolean(work.boq_parent_item_key && work.boq_item_key && work.boq_item_key !== work.boq_parent_item_key));
+                    const parentTitle = children[0]?.boq_parent_title ?? children[0]?.title ?? "BOQ item";
+                    const groupAmount = children.reduce((sum, work) => sum + Number(work.contract_amount), 0);
+                    const parentQuantity = children[0]?.boq_parent_quantity;
+                    const parentUnit = children[0]?.boq_parent_unit;
+                    const assignedContractors = [...new Set(children.map((work) => work.contractors?.name).filter(Boolean))];
+                    const reportedChildren = children.filter((work) => latestProgress.has(work.id));
+                    const combinedWorkProgress = groupAmount > 0 && reportedChildren.length > 0
+                      ? Math.round(reportedChildren.reduce((sum, work) => sum + Number(work.contract_amount) * (latestProgress.get(work.id) ?? 0), 0) / groupAmount)
+                      : null;
+                    return (
+                      <div key={parentKey} className="space-y-2">
+                        {isBreakup && (
+                          <div className="rounded-md border border-border bg-muted/30 px-4 py-3">
+                            <div className="flex flex-wrap justify-between gap-2">
+                              <div><p className="text-xs uppercase tracking-wide text-muted-foreground">Parent BOQ item</p><h4 className="font-medium">{parentTitle}</h4>{parentQuantity != null && <p className="mt-1 text-xs text-muted-foreground">Quantity: {parentQuantity} {parentUnit ?? ""}</p>}<p className="mt-1 text-xs text-muted-foreground">Sub-item contractors: {assignedContractors.join(", ")}</p><p className="mt-1 text-xs text-muted-foreground">Combined work progress: {combinedWorkProgress == null ? "Not reported" : `${combinedWorkProgress}%`}</p></div>
+                              <p className="num font-semibold">{groupAmount > 0 ? inr(groupAmount) : "Unpriced"}</p>
+                            </div>
+                          </div>
+                        )}
+                        <div className={`grid gap-3 xl:grid-cols-2 ${isBreakup ? "ml-4 border-l-2 border-primary/20 pl-4" : ""}`}>
+                          {children.map((work) => <WorkSummaryCard key={work.id} work={work} dailyProgress={latestProgress.get(work.id)} />)}
                         </div>
-                      ))
-                    )}
-                  </div>
-                </Link>
+                      </div>
+                    );
+                  })}
+                </section>
               );
             })}
           </div>
         )}
       </section>
+      {archivedWorks.length > 0 && (
+        <details className="rounded-lg border border-border bg-card p-4">
+          <summary className="cursor-pointer font-medium">Previous BOQ revision history ({archivedWorks.length} work items)</summary>
+          <p className="mt-2 text-sm text-muted-foreground">Replaced or removed BOQ lines stay available here with their progress, stages, and payment history.</p>
+          <div className="mt-3 grid gap-3 xl:grid-cols-2">
+            {archivedWorks.map((work) => <WorkSummaryCard key={work.id} work={work} dailyProgress={latestProgress.get(work.id)} />)}
+          </div>
+        </details>
+      )}
     </div>
+  );
+}
+
+function WorkSummaryCard({ work, dailyProgress }: { work: WorkFull; dailyProgress: number | undefined }) {
+  const summary = summarize([work]);
+  const stages = [...work.stages].sort((a, b) => a.seq - b.seq);
+  const paymentProgress = summary.contract > 0 ? Math.min(100, Math.round((summary.paid / summary.contract) * 100)) : 0;
+  return (
+    <Link
+      to="/works/$workId"
+      params={{ workId: work.id }}
+      className="group flex min-w-0 flex-col rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="truncate font-display font-semibold group-hover:text-primary">{work.title}</h4>
+          <p className="mt-1 truncate text-sm text-muted-foreground">{work.contractors?.name ?? "No contractor assigned"}</p>
+          {work.quantity != null && <p className="mt-1 text-xs text-muted-foreground">Quantity: {work.quantity} {work.unit ?? ""}</p>}
+        </div>
+        <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2 rounded-md bg-muted/40 p-3">
+        <div><p className="text-xs text-muted-foreground">Amount</p><p className="num mt-1 truncate text-sm font-semibold">{Number(work.contract_amount) > 0 ? inr(work.contract_amount) : "Unpriced"}</p></div>
+        <div className="border-l border-border pl-2"><p className="text-xs text-muted-foreground">Paid</p><p className="num mt-1 truncate text-sm font-semibold text-success">{inr(summary.paid)}</p></div>
+        <div className="border-l border-border pl-2"><p className="text-xs text-muted-foreground">Balance</p><p className="num mt-1 truncate text-sm font-semibold">{inr(summary.balance)}</p></div>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div>
+          <div className="mb-1.5 flex justify-between text-xs"><span className="text-muted-foreground">Work progress</span><span className="font-medium">{dailyProgress == null ? "Not reported" : `${dailyProgress}%`}</span></div>
+          <div className="h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${dailyProgress ?? 0}%` }} /></div>
+        </div>
+        <div>
+          <div className="mb-1.5 flex justify-between text-xs"><span className="text-muted-foreground">Payment progress</span><span className="font-medium">{paymentProgress}%</span></div>
+          <div className="h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-success" style={{ width: `${paymentProgress}%` }} /></div>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
+        {stages.length === 0 ? <span className="text-xs text-muted-foreground">Open this item to add payment stages</span> : stages.map((stage) => (
+          <div key={stage.id} className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1.5 text-xs">
+            <span className="max-w-32 truncate font-medium">{stage.seq}. {stage.name}</span><span className="num text-muted-foreground">{inr(stage.amount)}</span><StatusBadge status={stage.status} />
+          </div>
+        ))}
+      </div>
+    </Link>
   );
 }
 

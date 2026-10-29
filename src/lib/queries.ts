@@ -12,6 +12,13 @@ export type WorkFull = {
   quantity: number | null;
   unit: string | null;
   category_id: string | null;
+  boq_import_id: string | null;
+  boq_item_key: string | null;
+  boq_parent_item_key: string | null;
+  boq_parent_title: string | null;
+  boq_parent_quantity: number | null;
+  boq_parent_unit: string | null;
+  boq_active: boolean;
   projects: { name: string } | null;
   contractors: { name: string } | null;
   work_categories: { name: string } | null;
@@ -27,7 +34,10 @@ export function useWorksFull() {
         .select("*, projects(name), contractors(name), work_categories(name), stages(id,seq,name,amount,status)")
         .order("created_at");
       if (error) throw error;
-      return (data ?? []) as unknown as WorkFull[];
+      // Keep imported work visible if an environment is still applying the BOQ
+      // hierarchy migration, while excluding soft-archived revision rows when
+      // the new column is present.
+      return (data ?? []).filter((work) => !("boq_active" in work) || work.boq_active !== false) as unknown as WorkFull[];
     },
   });
 }

@@ -46,7 +46,7 @@ function WorkPage() {
         .single();
       if (error) throw error;
       return data as unknown as {
-        id: string; title: string; contract_amount: number; sequential: boolean; quantity: number | null; unit: string | null;
+        id: string; title: string; contract_amount: number; sequential: boolean; quantity: number | null; unit: string | null; boq_parent_title: string | null; boq_active: boolean;
         projects: { id: string; name: string }; contractors: { id: string; name: string };
         work_categories: { name: string } | null; stages: Stage[];
       };
@@ -63,9 +63,37 @@ function WorkPage() {
     },
   });
 
+  const { data: progressLogs = [] } = useQuery({
+    queryKey: ["work-progress", workId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("work_progress_logs").select("*").eq("work_id", workId)
+        .order("progress_date", { ascending: false }).order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const [progressPercent, setProgressPercent] = useState(0);
+  const [progressDate, setProgressDate] = useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  });
+  const [progressNotes, setProgressNotes] = useState("");
+
   if (!work) return null;
   const stages = [...work.stages].sort((a, b) => a.seq - b.seq);
   const refresh = () => qc.invalidateQueries();
+  async function saveProgress() {
+    const { error } = await supabase.from("work_progress_logs").insert({
+      work_id: workId,
+      progress_percent: progressPercent,
+      progress_date: progressDate,
+      notes: progressNotes.trim(),
+    });
+    if (error) { toast.error(errMsg(error)); return; }
+    toast.success("Daily progress recorded");
+    setProgressNotes("");
+    refresh();
+  }
   const total = stages.reduce((a, s) => a + Number(s.amount), 0);
   const paid = stages.filter((s) => s.status === "paid").reduce((a, s) => a + Number(s.amount), 0);
   const isOpen = (s: Stage) =>
@@ -80,8 +108,8 @@ function WorkPage() {
       </div>
       <PageHeader
         title={work.title}
-        subtitle={<>Contractor: <Link to="/contractors/$contractorId" params={{ contractorId: work.contractors.id }} className="underline">{work.contractors.name}</Link> · {work.sequential ? "Sequential stages" : "Stages open in parallel"}{work.quantity != null && <> · BOQ quantity {work.quantity} {work.unit}</>}</>}
-        actions={me.canManage && <StageDialog workId={workId} contract={Number(work.contract_amount)} nextSeq={(stages.at(-1)?.seq ?? 0) + 1} onDone={refresh} />}
+        subtitle={<>{work.boq_parent_title && work.boq_parent_title !== work.title && <>BOQ item: {work.boq_parent_title} · </>}Contractor: <Link to="/contractors/$contractorId" params={{ contractorId: work.contractors.id }} className="underline">{work.contractors.name}</Link> · {work.sequential ? "Sequential stages" : "Stages open in parallel"}{work.quantity != null && <> · BOQ quantity {work.quantity} {work.unit}</>}</>}
+        actions={me.canManage && Number(work.contract_amount) > 0 && <StageDialog workId={workId} contract={Number(work.contract_amount)} nextSeq={(stages.at(-1)?.seq ?? 0) + 1} onDone={refresh} />}
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Contract" value={inr(work.contract_amount)} />
@@ -89,9 +117,40 @@ function WorkPage() {
         <Stat label="Paid" value={inr(paid)} tone="success" />
         <Stat label="Balance" value={inr(Number(work.contract_amount) - paid)} />
       </div>
+      {Number(work.contract_amount) === 0 && stages.length === 0 && (
+        <p className="mt-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-warning-foreground">
+          This work was imported before a quote amount was available. Daily site progress can be recorded now; payment stages will be added when a priced BOQ revision is confirmed.
+        </p>
+      )}
+      {me.canManage && stages.length === 1 && stages[0].name === "BOQ line amount" && stages[0].status === "pending" && (
+        <p className="mt-3 rounded-md border border-info/40 bg-info/10 p-3 text-sm text-info">
+          This imported item has one full-value placeholder stage. Edit it to the first installment, or delete it, before adding the remaining payment stages.
+        </p>
+      )}
+
+      <section className="mt-6 rounded-lg border border-border bg-card p-4 sm:p-5" aria-label="Daily work progress">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div><h2 className="font-semibold">Daily work progress</h2><p className="mt-1 text-sm text-muted-foreground">Record site progress for this contractor work item.</p></div>
+          {progressLogs[0] && <span className="text-sm font-medium">Latest: {progressLogs[0].progress_percent}% · {progressLogs[0].progress_date}</span>}
+        </div>
+        {work.boq_active === false && <p className="mt-3 text-sm text-muted-foreground">This item belongs to a previous BOQ revision. Its progress history is read-only.</p>}
+        {me.canVerify && work.boq_active !== false && (
+          <div className="mt-4 grid gap-3 sm:grid-cols-[150px_160px_minmax(200px,1fr)_auto] sm:items-end">
+            <div><Label htmlFor="work-progress-date">Date</Label><Input id="work-progress-date" type="date" value={progressDate} onChange={(event) => setProgressDate(event.target.value)} /></div>
+            <div><Label htmlFor="work-progress-percent">Completed (%)</Label><Input id="work-progress-percent" type="number" min="0" max="100" step="0.01" value={progressPercent} onChange={(event) => setProgressPercent(Number(event.target.value))} /></div>
+            <div><Label htmlFor="work-progress-notes">Site notes</Label><Input id="work-progress-notes" value={progressNotes} onChange={(event) => setProgressNotes(event.target.value)} placeholder="Work completed, blockers, measurements…" /></div>
+            <Button type="button" disabled={!progressNotes.trim() || !progressDate || progressPercent < 0 || progressPercent > 100} onClick={() => void saveProgress()}>Record progress</Button>
+          </div>
+        )}
+        {progressLogs.length > 0 && (
+          <div className="mt-4 divide-y divide-border rounded-md border border-border">
+            {progressLogs.map((log) => <div key={log.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-sm"><span className="w-28 text-xs text-muted-foreground">{log.progress_date}</span><span className="font-medium">{log.progress_percent}%</span><span className="text-muted-foreground">{log.notes}</span><span className="ml-auto text-xs text-muted-foreground">{names?.get(log.created_by) ?? "Site team"}</span></div>)}
+          </div>
+        )}
+      </section>
 
       <div className="mt-8 space-y-4">
-        {stages.length === 0 && <Empty>No payment stages yet. Add stages with fixed or percentage amounts.</Empty>}
+        {stages.length === 0 && <Empty>No payment stages yet. Add fixed or percentage stages that together stay within this work item's contract amount.</Empty>}
         {stages.map((s) => (
           <StageCard key={s.id} stage={s} open={isOpen(s)} contract={Number(work.contract_amount)} names={names} onChange={refresh} />
         ))}

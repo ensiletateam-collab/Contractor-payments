@@ -21,9 +21,20 @@ export type BoqDraftItem = {
   categoryName: string;
   customCategory: string;
   contractorId: string;
+  directPayment?: boolean;
+  subItems?: BoqDraftSubItem[];
   quantityDetected: boolean;
   unitDetected: boolean;
   amountDetected: boolean;
+};
+
+export type BoqDraftSubItem = {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  amount: number;
+  contractorId: string;
 };
 
 export type BoqParseResult = {
@@ -148,6 +159,8 @@ function createItem(args: {
     categoryName: classify(description, args.category ?? "", args.knownCategories, args.sectionCategory ?? "Other"),
     customCategory: "",
     contractorId: "",
+    directPayment: true,
+    subItems: [],
     quantityDetected: args.quantity !== null,
     unitDetected: Boolean(args.unit.trim()),
     // Treat zero totals as unpriced rows: this BOQ template prints 0.00 while

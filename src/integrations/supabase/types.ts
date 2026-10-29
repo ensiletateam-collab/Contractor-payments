@@ -428,6 +428,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      work_progress_logs: {
+        Row: {
+          created_at: string;
+          created_by: string;
+          id: string;
+          notes: string;
+          progress_date: string;
+          progress_percent: number;
+          work_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          notes: string;
+          progress_date?: string;
+          progress_percent: number;
+          work_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string;
+          id?: string;
+          notes?: string;
+          progress_date?: string;
+          progress_percent?: number;
+          work_id?: string;
+        };
+        Relationships: [];
+      };
       work_categories: {
         Row: {
           created_at: string;
@@ -448,8 +478,13 @@ export type Database = {
       };
       works: {
         Row: {
+          boq_active: boolean;
           boq_import_id: string | null;
           boq_item_key: string | null;
+          boq_parent_item_key: string | null;
+          boq_parent_quantity: number | null;
+          boq_parent_title: string | null;
+          boq_parent_unit: string | null;
           category_id: string | null;
           contract_amount: number;
           contractor_id: string;
@@ -463,8 +498,13 @@ export type Database = {
           unit: string | null;
         };
         Insert: {
+          boq_active?: boolean;
           boq_import_id?: string | null;
           boq_item_key?: string | null;
+          boq_parent_item_key?: string | null;
+          boq_parent_quantity?: number | null;
+          boq_parent_title?: string | null;
+          boq_parent_unit?: string | null;
           category_id?: string | null;
           contract_amount: number;
           contractor_id: string;
@@ -478,8 +518,13 @@ export type Database = {
           unit?: string | null;
         };
         Update: {
+          boq_active?: boolean;
           boq_import_id?: string | null;
           boq_item_key?: string | null;
+          boq_parent_item_key?: string | null;
+          boq_parent_quantity?: number | null;
+          boq_parent_title?: string | null;
+          boq_parent_unit?: string | null;
           category_id?: string | null;
           contract_amount?: number;
           contractor_id?: string;

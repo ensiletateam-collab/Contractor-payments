@@ -55,6 +55,17 @@ function newItemId() {
   );
 }
 
+function newSubItem(item: BoqDraftItem) {
+  return {
+    id: newItemId(),
+    description: "",
+    quantity: 1,
+    unit: item.unit || "lot",
+    amount: 0,
+    contractorId: item.contractorId,
+  };
+}
+
 export function BoqImportLink({
   projectId,
   hasSavedBoq,
@@ -206,7 +217,11 @@ export function BoqImportWorkspace({
     }
     return [...result.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [items]);
-  const totalAmount = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const itemAmount = (item: BoqDraftItem) =>
+    item.subItems?.length
+      ? item.subItems.reduce((sum, subItem) => sum + (Number(subItem.amount) || 0), 0)
+      : Number(item.amount) || 0;
+  const totalAmount = items.reduce((sum, item) => sum + itemAmount(item), 0);
 
   async function handleFile(file?: File) {
     if (!file) return;
@@ -243,10 +258,8 @@ export function BoqImportWorkspace({
       if (lookupError) throw lookupError;
       if (existing) {
         setDuplicateMessage(
-          `“${existing.file_name}” has already been imported to this project. No duplicate work was created.`,
+          `“${existing.file_name}” was imported before. Review and confirm these lines to sync assignment changes without duplicating existing work.`,
         );
-        setProgress("");
-        return;
       }
 
       const categoryNames = categories.map((category) => category.name);
@@ -263,10 +276,35 @@ export function BoqImportWorkspace({
         setProgress("");
         return;
       }
-      await persistDraft(digest, file.name, parsed.items);
+      const previousById = new Map(items.map((item) => [item.id, item]));
+      const previousByDescription = new Map<string, BoqDraftItem[]>();
+      for (const previous of items) {
+        const key = previous.description.trim().toLocaleLowerCase();
+        previousByDescription.set(key, [...(previousByDescription.get(key) ?? []), previous]);
+      }
+      const reusedPreviousIds = new Set<string>();
+      const reconciledItems = parsed.items.map((item) => {
+        const exactMatches = previousByDescription.get(item.description.trim().toLocaleLowerCase()) ?? [];
+        const previous = exactMatches.find((candidate) => !reusedPreviousIds.has(candidate.id))
+          ?? (previousById.get(item.id) && !reusedPreviousIds.has(item.id) ? previousById.get(item.id) : undefined);
+        if (!previous) return item;
+        reusedPreviousIds.add(previous.id);
+        const subItems = previous.subItems ?? [];
+        return {
+          ...item,
+          id: previous.id,
+          contractorId: previous.contractorId || item.contractorId,
+          subItems,
+          directPayment: subItems.length === 0,
+          amount: subItems.length
+            ? subItems.reduce((sum, subItem) => sum + (Number(subItem.amount) || 0), 0)
+            : item.amount,
+        };
+      });
+      await persistDraft(digest, file.name, reconciledItems);
       setFileHash(digest);
       setFileName(file.name);
-      setItems(parsed.items);
+      setItems(reconciledItems);
       setIsConfirmed(false);
       setSelectedItemIds([]);
       setSelectedContractorId("");
@@ -299,6 +337,30 @@ export function BoqImportWorkspace({
 
   function updateItem(id: string, patch: Partial<BoqDraftItem>) {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }
+
+  function updateSubItem(itemId: string, subItemId: string, patch: Partial<NonNullable<BoqDraftItem["subItems"]>[number]>) {
+    setItems((current) => current.map((item) => {
+      if (item.id !== itemId) return item;
+      const subItems = (item.subItems ?? []).map((subItem) => subItem.id === subItemId ? { ...subItem, ...patch } : subItem);
+      return { ...item, subItems, amount: subItems.reduce((sum, subItem) => sum + (Number(subItem.amount) || 0), 0) };
+    }));
+  }
+
+  function addSubItem(itemId: string) {
+    setItems((current) => current.map((item) => {
+      if (item.id !== itemId) return item;
+      const subItems = [...(item.subItems ?? []), newSubItem(item)];
+      return { ...item, directPayment: false, subItems, amount: subItems.reduce((sum, subItem) => sum + (Number(subItem.amount) || 0), 0) };
+    }));
+  }
+
+  function removeSubItem(itemId: string, subItemId: string) {
+    setItems((current) => current.map((item) => {
+      if (item.id !== itemId) return item;
+      const subItems = (item.subItems ?? []).filter((subItem) => subItem.id !== subItemId);
+      return { ...item, subItems, amount: subItems.reduce((sum, subItem) => sum + (Number(subItem.amount) || 0), 0) };
+    }));
   }
 
   function toggleItemSelection(itemId: string, checked: boolean) {
@@ -382,6 +444,8 @@ export function BoqImportWorkspace({
         categoryName: openCategory || "Other",
         customCategory: "",
         contractorId: "",
+        directPayment: true,
+        subItems: [],
         quantityDetected: true,
         unitDetected: true,
         amountDetected: true,
@@ -393,19 +457,59 @@ export function BoqImportWorkspace({
     const errors: string[] = [];
     if (!item.description.trim()) errors.push(`Item ${index + 1}: add a description.`);
     if (!itemCategory(item).trim()) errors.push(`Item ${index + 1}: choose or enter a category.`);
-    if (!Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)
-      errors.push(`Item ${index + 1}: enter a quantity greater than zero.`);
-    if (!item.unit.trim()) errors.push(`Item ${index + 1}: enter a unit.`);
-    if (!Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0)
-      errors.push(`Item ${index + 1}: enter an amount greater than zero.`);
-    if (!item.contractorId) errors.push(`Item ${index + 1}: assign a contractor.`);
+    const subItems = item.subItems ?? [];
+    if (subItems.length) {
+      subItems.forEach((subItem, subIndex) => {
+        const label = `Item ${index + 1}, sub-item ${subIndex + 1}`;
+        if (!subItem.description.trim()) errors.push(`${label}: add a description.`);
+        if (!Number.isFinite(Number(subItem.quantity)) || Number(subItem.quantity) <= 0) errors.push(`${label}: enter a quantity greater than zero.`);
+        if (!subItem.unit.trim()) errors.push(`${label}: enter a unit.`);
+        if (!Number.isFinite(Number(subItem.amount)) || Number(subItem.amount) <= 0) errors.push(`${label}: enter an amount greater than zero.`);
+        if (!subItem.contractorId) errors.push(`${label}: assign a contractor.`);
+      });
+    } else {
+      const isUnpricedImport = !item.amountDetected && (Number(item.amount) || 0) === 0;
+      if (item.quantityDetected && (!Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)) errors.push(`Item ${index + 1}: enter a quantity greater than zero.`);
+      if (!item.unit.trim() && !isUnpricedImport) errors.push(`Item ${index + 1}: enter a unit.`);
+      if (!isUnpricedImport && (!Number.isFinite(Number(item.amount)) || Number(item.amount) <= 0)) errors.push(`Item ${index + 1}: enter an amount greater than zero.`);
+      if (!item.contractorId) errors.push(`Item ${index + 1}: assign a contractor.`);
+    }
     return errors;
   });
+  const readyItems = items.flatMap((item, index) => {
+    if (item.subItems?.length) {
+      const readySubItems = item.subItems.filter((subItem) => {
+        return Boolean(subItem.description.trim())
+          && Number.isFinite(Number(subItem.quantity)) && Number(subItem.quantity) > 0
+          && Boolean(subItem.unit.trim())
+          && Number.isFinite(Number(subItem.amount)) && Number(subItem.amount) > 0
+          && Boolean(subItem.contractorId)
+          && Boolean(item.description.trim())
+          && Boolean(itemCategory(item).trim())
+          && !validationErrors.some((error) => error.startsWith(`Item ${index + 1}:`));
+      });
+      return readySubItems.length ? [{ ...item, subItems: readySubItems }] : [];
+    }
+    const itemErrorPrefix = `Item ${index + 1}:`;
+    return validationErrors.some((error) => error.startsWith(itemErrorPrefix)) ? [] : [item];
+  });
+  const readyWorkCount = readyItems.reduce(
+    (count, item) => count + (item.subItems?.length ? item.subItems.length : 1),
+    0,
+  );
+  const expectedWorkCount = items.reduce(
+    (count, item) => count + (item.subItems?.length ? item.subItems.length : 1),
+    0,
+  );
+  const allWorkItemsReady = readyWorkCount === expectedWorkCount && expectedWorkCount > 0;
+  const unpricedItemCount = items.filter(
+    (item) => !item.subItems?.length && !item.amountDetected && (Number(item.amount) || 0) === 0,
+  ).length;
 
   async function confirmImport() {
     if (!fileHash || !items.length) return;
-    if (validationErrors.length) {
-      setError(validationErrors[0] ?? "Please review the BOQ fields before confirming.");
+    if (!readyWorkCount) {
+      setError(validationErrors[0] ?? "Complete at least one BOQ line before confirming.");
       return;
     }
     setError("");
@@ -416,37 +520,59 @@ export function BoqImportWorkspace({
         _project_id: projectId,
         _file_hash: fileHash,
         _file_name: fileName,
-        _items: items.map((item) => ({
+        _items: readyItems.map((item) => ({
           item_key: item.id,
           description: item.description.trim(),
           category_name: itemCategory(item),
-          quantity: Number(item.quantity),
+          quantity: item.quantityDetected ? Number(item.quantity) : null,
           unit: item.unit.trim(),
           amount: Number(item.amount),
           contractor_id: item.contractorId,
+          sub_items: (item.subItems ?? []).map((subItem) => ({
+            item_key: subItem.id,
+            description: subItem.description.trim(),
+            quantity: Number(subItem.quantity),
+            unit: subItem.unit.trim(),
+            amount: Number(subItem.amount),
+            contractor_id: subItem.contractorId,
+          })),
         })),
       });
       if (confirmError) throw confirmError;
-      const result = data as unknown as { status?: string; work_count?: number } | null;
-      await qc.invalidateQueries();
-      if (result?.status === "duplicate") {
-        toast.info("This BOQ has already been imported. No duplicate work was created.");
-      } else {
-        toast.success(`${result?.work_count ?? items.length} BOQ work items added to the project.`);
+      const result = data as unknown as { status?: string; work_count?: number; import_id?: string } | null;
+      if (!result?.import_id) throw new Error("BOQ confirmation returned no import reference. Check that the BOQ migrations are applied.");
+      if (result.status === "duplicate") {
+        throw new Error("The database still has the old BOQ duplicate check and did not sync these assignment changes. Apply the latest BOQ migrations, then confirm again.");
       }
+      const { data: syncedWorks, error: syncCheckError } = await supabase
+        .from("works")
+        .select("id")
+        .eq("project_id", projectId)
+        .eq("boq_import_id", result.import_id);
+      if (syncCheckError) throw syncCheckError;
+      if (!syncedWorks?.length) throw new Error("The BOQ was confirmed, but no Work items were saved. Apply the BOQ migrations and confirm again.");
+      await qc.invalidateQueries({ queryKey: ["works-full"] });
+      await qc.refetchQueries({ queryKey: ["works-full"], type: "all" });
+      await qc.invalidateQueries({ queryKey: ["project-work-progress", projectId] });
       const { data: confirmedDraft, error: confirmDraftError } = await supabase
         .from("boq_import_drafts")
-        .update({ is_confirmed: true, updated_at: new Date().toISOString() })
+        .update({ is_confirmed: allWorkItemsReady, updated_at: new Date().toISOString() })
         .eq("project_id", projectId)
         .select("*")
         .single();
       if (confirmDraftError) {
         toast.error("The BOQ was imported, but its saved view could not be marked as confirmed.");
       } else {
-        setIsConfirmed(true);
+        setIsConfirmed(allWorkItemsReady);
         qc.setQueryData(["boq-import-draft", projectId], confirmedDraft);
       }
-      navigate({ to: "/projects/$projectId", params: { projectId } });
+      if (allWorkItemsReady) {
+        toast.success(`${result.work_count ?? readyWorkCount} BOQ work items are saved in this project's Works section.`);
+        navigate({ to: "/projects/$projectId", params: { projectId } });
+      } else {
+        setDuplicateMessage(`${readyWorkCount} work items were saved to the project. Complete the remaining BOQ lines here and confirm again.`);
+        toast.success(`${readyWorkCount} BOQ work items added to the project. Incomplete lines remain in this draft.`);
+      }
     } catch (cause) {
       const message = errMsg(cause);
       setError(
@@ -559,6 +685,11 @@ export function BoqImportWorkspace({
           {warning}
         </Notice>
       ))}
+      {!isConfirmed && unpricedItemCount > 0 && (
+        <Notice icon={<AlertCircle className="h-4 w-4" />} tone="warning">
+          {unpricedItemCount} imported line{unpricedItemCount === 1 ? " has" : "s have"} no quote amount. You can still add them to Works for site progress at ₹0; payment stages will be created when a revised BOQ provides prices.
+        </Notice>
+      )}
       {isConfirmed && (
         <Notice icon={<FileSpreadsheet className="h-4 w-4" />} tone="info">
           This BOQ has already been added to the project. You can view it here or upload a revised
@@ -574,7 +705,7 @@ export function BoqImportWorkspace({
               value={`${selectedItems.length} / ${items.length}`}
             />
             <Summary label="Categories found" value={groups.length.toLocaleString()} />
-            <Summary label="Total amount" value={inr(totalAmount)} />
+            <Summary label="Total amount" value={unpricedItemCount > 0 && totalAmount === 0 ? "Unpriced" : inr(totalAmount)} />
           </div>
 
           {!isConfirmed && (
@@ -607,8 +738,8 @@ export function BoqImportWorkspace({
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
-                Selection is for bulk contractor assignment and RFQ only. Confirm imports every
-                valid line.
+                Selection is for bulk contractor assignment and RFQ. Confirm saves ready lines to
+                the project; unfinished lines stay in this draft.
               </p>
               <div className="grid gap-2 sm:grid-cols-[minmax(220px,1fr)_auto_auto] sm:items-end">
                 <div>
@@ -779,9 +910,9 @@ export function BoqImportWorkspace({
               </div>
               <div className="divide-y divide-border">
                 {openGroupItems.map((item) => (
+                  <div key={item.id} className="space-y-3 p-4">
                   <div
-                    key={item.id}
-                    className="grid min-w-0 gap-3 p-4 lg:grid-cols-[24px_minmax(180px,2fr)_minmax(150px,1.2fr)_90px_100px_130px_minmax(160px,1.2fr)_36px] lg:items-end"
+                    className="grid min-w-0 gap-3 lg:grid-cols-[24px_minmax(180px,2fr)_minmax(150px,1.2fr)_90px_100px_130px_minmax(160px,1.2fr)_36px] lg:items-end"
                   >
                     <div className="flex items-center lg:pb-2">
                       <Checkbox
@@ -804,14 +935,14 @@ export function BoqImportWorkspace({
                           updateItem(item.id, { description: event.target.value })
                         }
                       />
-                      {!item.quantityDetected && (
+                      {!item.quantityDetected && !item.subItems?.length && (
                         <p className="mt-1 text-xs text-warning-foreground">
-                          Quantity missing; enter it.
+                          Quantity not found; you can add it in a revised BOQ.
                         </p>
                       )}
-                      {!item.amountDetected && (
+                      {!item.amountDetected && !item.subItems?.length && (
                         <p className="mt-1 text-xs text-warning-foreground">
-                          Amount missing; enter it.
+                          No quote amount; this line is added at ₹0 until priced.
                         </p>
                       )}
                     </div>
@@ -886,8 +1017,8 @@ export function BoqImportWorkspace({
                         type="number"
                         min="0.01"
                         step="0.01"
-                        value={item.amount}
-                        disabled={isConfirmed}
+                        value={item.subItems?.length ? itemAmount(item) : item.amount}
+                        disabled={isConfirmed || Boolean(item.subItems?.length)}
                         onChange={(event) =>
                           updateItem(item.id, {
                             amount: Number(event.target.value),
@@ -902,12 +1033,12 @@ export function BoqImportWorkspace({
                         id={`contractor-${item.id}`}
                         className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
                         value={item.contractorId}
-                        disabled={isConfirmed}
+                        disabled={isConfirmed || Boolean(item.subItems?.length)}
                         onChange={(event) =>
                           updateItem(item.id, { contractorId: event.target.value })
                         }
                       >
-                        <option value="">Select contractor…</option>
+                        <option value="">{item.subItems?.length ? "Assign per sub-item" : "Select contractor…"}</option>
                         {activeContractors.map((contractor) => (
                           <option key={contractor.id} value={contractor.id}>
                             {contractor.name}
@@ -929,6 +1060,35 @@ export function BoqImportWorkspace({
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+                    <Checkbox
+                      id={`direct-${item.id}`}
+                      checked={!item.subItems?.length}
+                      disabled={isConfirmed}
+                      onCheckedChange={(checked) => {
+                        if (checked === true) updateItem(item.id, { subItems: [], directPayment: true });
+                        else if (!item.subItems?.length) addSubItem(item.id);
+                      }}
+                    />
+                    <Label htmlFor={`direct-${item.id}`}>Direct payment item (no breakup)</Label>
+                    {!isConfirmed && <Button type="button" size="sm" variant="outline" onClick={() => addSubItem(item.id)}><Plus className="mr-1.5 h-4 w-4" />Add sub-item</Button>}
+                    {Boolean(item.subItems?.length) && <span className="text-sm text-muted-foreground">Sub-item total: {inr(itemAmount(item))} · main line amount is calculated automatically</span>}
+                  </div>
+                  {Boolean(item.subItems?.length) && (
+                    <div className="ml-4 space-y-3 border-l-2 border-primary/20 pl-4">
+                      {(item.subItems ?? []).map((subItem, subIndex) => (
+                        <div key={subItem.id} className="grid gap-3 rounded-md bg-muted/20 p-3 md:grid-cols-[minmax(160px,2fr)_100px_110px_130px_minmax(160px,1.2fr)_36px] md:items-end">
+                          <div><Label htmlFor={`sub-desc-${subItem.id}`}>Sub-item {subIndex + 1} description</Label><Input id={`sub-desc-${subItem.id}`} className="mt-1" value={subItem.description} disabled={isConfirmed} onChange={(event) => updateSubItem(item.id, subItem.id, { description: event.target.value })} /></div>
+                          <div><Label htmlFor={`sub-qty-${subItem.id}`}>Quantity</Label><Input id={`sub-qty-${subItem.id}`} className="mt-1" type="number" min="0.001" step="0.001" value={subItem.quantity} disabled={isConfirmed} onChange={(event) => updateSubItem(item.id, subItem.id, { quantity: Number(event.target.value) })} /></div>
+                          <div><Label htmlFor={`sub-unit-${subItem.id}`}>Unit</Label><Input id={`sub-unit-${subItem.id}`} className="mt-1" value={subItem.unit} disabled={isConfirmed} onChange={(event) => updateSubItem(item.id, subItem.id, { unit: event.target.value })} /></div>
+                          <div><Label htmlFor={`sub-amount-${subItem.id}`}>Amount (₹)</Label><Input id={`sub-amount-${subItem.id}`} className="mt-1" type="number" min="0.01" step="0.01" value={subItem.amount} disabled={isConfirmed} onChange={(event) => updateSubItem(item.id, subItem.id, { amount: Number(event.target.value) })} /></div>
+                          <div><Label htmlFor={`sub-contractor-${subItem.id}`}>Contractor</Label><select id={`sub-contractor-${subItem.id}`} className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={subItem.contractorId} disabled={isConfirmed} onChange={(event) => updateSubItem(item.id, subItem.id, { contractorId: event.target.value })}><option value="">Select contractor…</option>{activeContractors.map((contractor) => <option key={contractor.id} value={contractor.id}>{contractor.name}</option>)}</select></div>
+                          <Button type="button" variant="ghost" size="icon" aria-label={`Remove sub-item ${subIndex + 1}`} disabled={isConfirmed} onClick={() => removeSubItem(item.id, subItem.id)}><Trash2 className="h-4 w-4" /></Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   </div>
                 ))}
               </div>
@@ -952,7 +1112,7 @@ export function BoqImportWorkspace({
             <Notice
               icon={<AlertCircle className="h-4 w-4" />}
               tone="warning"
-            >{`${validationErrors.length} field${validationErrors.length === 1 ? "" : "s"} need attention. Open each category and complete its lines before confirming.`}</Notice>
+            >{`${validationErrors.length} field${validationErrors.length === 1 ? "" : "s"} need attention. You can confirm ${readyWorkCount} ready work item${readyWorkCount === 1 ? "" : "s"} now; incomplete lines will stay in this draft.`}</Notice>
           )}
           {!isConfirmed && (
             <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/95 py-3 backdrop-blur">
@@ -965,7 +1125,7 @@ export function BoqImportWorkspace({
                 disabled={
                   processing ||
                   confirming ||
-                  validationErrors.length > 0 ||
+                  readyWorkCount === 0 ||
                   !activeContractors.length ||
                   !items.length
                 }
@@ -973,7 +1133,7 @@ export function BoqImportWorkspace({
                 {confirming && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
                 {confirming
                   ? "Creating project work…"
-                  : `Confirm ${items.length} work item${items.length === 1 ? "" : "s"}`}
+                  : `Confirm ${readyWorkCount} ready work item${readyWorkCount === 1 ? "" : "s"}`}
               </Button>
             </div>
           )}
@@ -997,7 +1157,7 @@ function Notice({
   icon,
   tone,
 }: {
-  children: string;
+  children: ReactNode;
   icon: ReactNode;
   tone: "info" | "warning" | "error";
 }) {

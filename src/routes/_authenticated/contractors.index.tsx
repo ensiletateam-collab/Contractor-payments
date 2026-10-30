@@ -51,6 +51,7 @@ type Contractor = {
   email: string | null;
   gstin: string | null;
   pan: string | null;
+  pan_verified: boolean | null;
   bank_name: string | null;
   bank_account: string | null;
   ifsc: string | null;
@@ -84,7 +85,7 @@ function Contractors() {
       <PageHeader
         title="Contractors"
         subtitle="Manage contractor contacts and monitor contract and payment activity."
-        actions={me.canManage && <ContractorDialog />}
+        actions={me.canManageContractors && <ContractorDialog />}
       />
 
       <section
@@ -148,7 +149,7 @@ function Contractors() {
                 ? "Try another name, trade, or contact detail."
                 : "Add a contractor to start tracking their project work."}
             </p>
-            {!search && me.canManage && (
+            {!search && me.canManageContractors && (
               <div className="mt-4">
                 <ContractorDialog />
               </div>
@@ -225,7 +226,7 @@ function Contractors() {
                       </TableCell>
                       <TableCell className="pr-4">
                         <div className="flex justify-end gap-1">
-                          {me.canManage && <ContractorDialog contractor={contractor} />}
+                          {me.canManageContractors && <ContractorDialog contractor={contractor} />}
                           {me.isAdmin && (
                             <DeleteContractorButton id={contractor.id} name={contractor.name} />
                           )}
@@ -248,7 +249,7 @@ const BASIC_FIELDS = [
   ["phone", "Phone"],
   ["email", "Email"],
 ] as const;
-const OPTIONAL_FIELDS = [
+const REQUIRED_BUSINESS_FIELDS = [
   ["trade", "Trade"],
   ["gstin", "GSTIN"],
   ["pan", "PAN"],
@@ -260,25 +261,34 @@ const OPTIONAL_FIELDS = [
 function ContractorDialog({ contractor }: { contractor?: Contractor }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [panValue, setPanValue] = useState(contractor?.pan ?? "");
+  const [panVerified, setPanVerified] = useState(
+    contractor?.pan_verified == null ? "" : String(contractor.pan_verified),
+  );
   const qc = useQueryClient();
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    const required = (key: string) => String(formData.get(key) ?? "").trim();
     const optional = (key: string) => String(formData.get(key) ?? "").trim() || null;
     const row = {
-      name: String(formData.get("name") ?? "").trim(),
-      phone: optional("phone"),
+      name: required("name"),
+      phone: required("phone"),
       email: optional("email"),
-      trade: optional("trade"),
+      trade: required("trade"),
       gstin: optional("gstin"),
-      pan: optional("pan"),
+      pan: required("pan"),
+      pan_verified: required("pan_verified") === "true",
       bank_name: optional("bank_name"),
-      bank_account: optional("bank_account"),
-      ifsc: optional("ifsc"),
-      address: optional("address"),
+      bank_account: required("bank_account"),
+      ifsc: required("ifsc"),
+      address: required("address"),
     };
-    if (!row.name) return;
+    if (Object.entries(row).some(([key, value]) => !["email", "gstin", "bank_name"].includes(key) && typeof value === "string" && !value) || !panVerified) {
+      toast.error("Complete every required contractor field and select whether the PAN was checked.");
+      return;
+    }
     setSaving(true);
     const result = contractor
       ? await supabase.from("contractors").update(row).eq("id", contractor.id)
@@ -318,15 +328,12 @@ function ContractorDialog({ contractor }: { contractor?: Contractor }) {
             <div className="grid gap-3 sm:grid-cols-2">
               {BASIC_FIELDS.map(([key, label]) => (
                 <div key={key} className={key === "name" ? "sm:col-span-2" : ""}>
-                  <Label htmlFor={`contractor-${key}`}>
-                    {label}
-                    {key === "name" ? " *" : ""}
-                  </Label>
+                  <Label htmlFor={`contractor-${key}`}>{label}{key === "email" ? " (optional)" : " *"}</Label>
                   <Input
                     id={`contractor-${key}`}
                     name={key}
-                    type={key === "email" ? "email" : "text"}
-                    required={key === "name"}
+                    type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
+                    required={key !== "email"}
                     defaultValue={contractor?.[key] ?? ""}
                     placeholder={key === "name" ? "Contractor or business name" : undefined}
                   />
@@ -334,26 +341,54 @@ function ContractorDialog({ contractor }: { contractor?: Contractor }) {
               ))}
             </div>
           </div>
-          <details className="rounded-md border border-border px-3 py-2.5">
+          <details open className="rounded-md border border-border px-3 py-2.5">
             <summary className="cursor-pointer text-sm font-medium">
-              Optional business and payment details
+              Business and payment details
             </summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {OPTIONAL_FIELDS.map(([key, label]) => (
+              {REQUIRED_BUSINESS_FIELDS.map(([key, label]) => (
                 <div key={key}>
-                  <Label htmlFor={`contractor-${key}`}>{label}</Label>
-                  <Input
-                    id={`contractor-${key}`}
-                    name={key}
-                    defaultValue={contractor?.[key] ?? ""}
-                  />
+                  <Label htmlFor={`contractor-${key}`}>{label}{["gstin", "bank_name"].includes(key) ? " (optional)" : " *"}</Label>
+                  {key === "pan" ? (
+                    <Input
+                      id="contractor-pan"
+                      name="pan"
+                      required
+                      value={panValue}
+                      onChange={(event) => {
+                        const nextPan = event.target.value;
+                        if (nextPan !== panValue) setPanVerified("");
+                        setPanValue(nextPan);
+                      }}
+                    />
+                  ) : (
+                    <Input id={`contractor-${key}`} name={key} required={!(["gstin", "bank_name"].includes(key))} defaultValue={contractor?.[key] ?? ""} />
+                  )}
+                  {key === "pan" && (
+                    <div className="mt-3">
+                      <Label htmlFor="contractor-pan-verified">PAN checked? *</Label>
+                      <select
+                        id="contractor-pan-verified"
+                        name="pan_verified"
+                        required
+                        value={panVerified}
+                        onChange={(event) => setPanVerified(event.target.value)}
+                        className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                      >
+                        <option value="">Select Yes or No</option>
+                        <option value="true">Yes</option>
+                        <option value="false">No</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
               ))}
               <div className="sm:col-span-2">
-                <Label htmlFor="contractor-address">Address</Label>
+                <Label htmlFor="contractor-address">Address *</Label>
                 <Input
                   id="contractor-address"
                   name="address"
+                  required
                   defaultValue={contractor?.address ?? ""}
                 />
               </div>

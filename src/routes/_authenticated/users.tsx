@@ -26,7 +26,7 @@ const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
   admin: "Manage users and all company settings",
   project_manager: "Manage projects, contractors, and work setup",
   supervisor: "Complete and verify work checklists",
-  accounts: "Record and review contractor payments",
+  accounts: "Record payments and maintain contractor details",
   ceo: "Review and approve project stages",
 };
 

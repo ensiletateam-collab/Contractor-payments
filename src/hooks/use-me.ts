@@ -26,6 +26,7 @@ export function useMe() {
     roles,
     has,
     canManage: has("admin", "project_manager"),
+    canManageContractors: has("admin", "project_manager", "accounts"),
     canVerify: has("admin", "project_manager", "supervisor"),
     canApprove: has("admin", "project_manager", "ceo"),
     canPay: has("admin", "accounts"),

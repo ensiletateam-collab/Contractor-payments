@@ -153,6 +153,7 @@ export type Database = {
           ifsc: string | null;
           name: string;
           pan: string | null;
+          pan_verified: boolean | null;
           phone: string | null;
           trade: string | null;
         };
@@ -168,6 +169,7 @@ export type Database = {
           ifsc?: string | null;
           name: string;
           pan?: string | null;
+          pan_verified?: boolean | null;
           phone?: string | null;
           trade?: string | null;
         };
@@ -183,6 +185,7 @@ export type Database = {
           ifsc?: string | null;
           name?: string;
           pan?: string | null;
+          pan_verified?: boolean | null;
           phone?: string | null;
           trade?: string | null;
         };

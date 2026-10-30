@@ -24,7 +24,7 @@ function Ledger() {
   let running = 0;
   return (
     <div>
-      <PageHeader title={c.name} subtitle={[c.trade, c.phone, c.gstin && `GSTIN ${c.gstin}`].filter(Boolean).join(" · ")} />
+      <PageHeader title={c.name} subtitle={[c.trade, c.phone, c.gstin && `GSTIN ${c.gstin}`, `PAN checked: ${c.pan_verified == null ? "Not recorded" : c.pan_verified ? "Yes" : "No"}`].filter(Boolean).join(" · ")} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Total contract" value={inr(s.contract)} /><Stat label="Paid" value={inr(s.paid)} tone="success" />
         <Stat label="Approved, unpaid" value={inr(s.approved)} tone="info" /><Stat label="Balance" value={inr(s.balance)} />

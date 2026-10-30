@@ -1,0 +1,30 @@
+name: Deploy Contractor Payment App
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: contractpayments-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Webuzo
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy application on server
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          script: |
+            set -e
+            cd /home/ensileta/contractpayments
+            git pull origin main
+            npm run build
+            echo "Build completed successfully"

@@ -293,7 +293,7 @@ function ProjectPage() {
                         {isBreakup && (
                           <div className="rounded-md border border-border bg-muted/30 px-4 py-3">
                             <div className="flex flex-wrap justify-between gap-2">
-                              <div><p className="text-xs uppercase tracking-wide text-muted-foreground">Parent BOQ item</p><h4 className="font-medium">{parentTitle}</h4>{parentQuantity != null && <p className="mt-1 text-xs text-muted-foreground">Quantity: {parentQuantity} {parentUnit ?? ""}</p>}<p className="mt-1 text-xs text-muted-foreground">Sub-item contractors: {assignedContractors.join(", ")}</p><p className="mt-1 text-xs text-muted-foreground">Combined work progress: {combinedWorkProgress == null ? "Not reported" : `${combinedWorkProgress}%`}</p></div>
+                              <div className="min-w-0"><p className="text-xs uppercase tracking-wide text-muted-foreground">Parent BOQ item</p><h4 className="whitespace-pre-wrap break-words font-medium">{parentTitle}</h4>{parentQuantity != null && <p className="mt-1 text-xs text-muted-foreground">Quantity: {parentQuantity} {parentUnit ?? ""}</p>}<p className="mt-1 text-xs text-muted-foreground">Sub-item contractors: {assignedContractors.join(", ") || "Not assigned"}</p><p className="mt-1 text-xs text-muted-foreground">Combined work progress: {combinedWorkProgress == null ? "Not reported" : `${combinedWorkProgress}%`}</p></div>
                               <p className="num font-semibold">{groupAmount > 0 ? inr(groupAmount) : "Unpriced"}</p>
                             </div>
                           </div>
@@ -335,8 +335,8 @@ function WorkSummaryCard({ work, dailyProgress }: { work: WorkFull; dailyProgres
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h4 className="truncate font-display font-semibold group-hover:text-primary">{work.title}</h4>
-          <p className="mt-1 truncate text-sm text-muted-foreground">{work.contractors?.name ?? "No contractor assigned"}</p>
+          <h4 className="whitespace-pre-wrap break-words font-display font-semibold leading-snug group-hover:text-primary">{work.title}</h4>
+          <p className="mt-1 break-words text-sm text-muted-foreground">{work.contractors?.name ?? "No contractor assigned"}</p>
           {work.quantity != null && <p className="mt-1 text-xs text-muted-foreground">Quantity: {work.quantity} {work.unit ?? ""}</p>}
         </div>
         <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />

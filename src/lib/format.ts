@@ -11,15 +11,16 @@ export const fmtDateTime = (d: string | null | undefined) =>
     ? new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
     : "—";
 
-export type AppRole = "admin" | "project_manager" | "supervisor" | "accounts" | "ceo";
+export type AppRole = "admin" | "super_admin" | "project_manager" | "supervisor" | "accounts" | "ceo";
 export const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Admin",
+  super_admin: "Super Admin",
   project_manager: "Project Manager",
   supervisor: "Supervisor",
   accounts: "Accounts",
   ceo: "CEO",
 };
-export const ALL_ROLES: AppRole[] = ["admin", "project_manager", "supervisor", "accounts", "ceo"];
+export const ALL_ROLES: AppRole[] = ["admin", "super_admin", "project_manager", "supervisor", "accounts", "ceo"];
 
 export type StageStatus = "pending" | "eligible" | "approved" | "paid" | "rejected";
 export const STAGE_LABELS: Record<StageStatus, string> = {

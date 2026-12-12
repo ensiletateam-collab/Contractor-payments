@@ -8,14 +8,14 @@ import type { Database } from "@/integrations/supabase/types";
 const inviteUserSchema = z.object({
   fullName: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("Enter a valid email address").max(254),
-  role: z.enum(["admin", "project_manager", "supervisor", "accounts", "ceo"]),
+  role: z.enum(["admin", "super_admin", "project_manager", "supervisor", "accounts", "ceo"]),
 });
 
 const createEmployeeSchema = z.object({
   fullName: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("Enter a valid email address").max(254),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
-  role: z.enum(["admin", "project_manager", "supervisor", "accounts", "ceo"]),
+  role: z.enum(["admin", "super_admin", "project_manager", "supervisor", "accounts", "ceo"]),
 });
 
 const userIdSchema = z.object({ userId: z.string().uuid() });
@@ -44,7 +44,7 @@ async function getAdminAccounts(supabaseAdmin: AppSupabaseClient) {
 
 async function protectLastAdmin(supabaseAdmin: AppSupabaseClient, targetUserId: string) {
   const [{ data: adminRoles, error: rolesError }, accounts] = await Promise.all([
-    supabaseAdmin.from("user_roles").select("user_id").eq("role", "admin"),
+    supabaseAdmin.from("user_roles").select("user_id").eq("role", "super_admin"),
     getAdminAccounts(supabaseAdmin),
   ]);
   if (rolesError) throw new Error("Could not verify administrator accounts.");
@@ -53,7 +53,7 @@ async function protectLastAdmin(supabaseAdmin: AppSupabaseClient, targetUserId: 
     .map((account) => account.id));
   const activeAdminIds = (adminRoles ?? []).map((role) => role.user_id).filter((id) => activeUserIds.has(id));
   if (activeAdminIds.includes(targetUserId) && activeAdminIds.length <= 1) {
-    throw new Error("This is the last active Admin account. Assign another active Admin before deactivating or deleting this employee.");
+    throw new Error("This is the last active Super Admin account. Assign another active Super Admin before deactivating or deleting this employee.");
   }
 }
 
@@ -63,10 +63,10 @@ export const inviteUser = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: isAdmin, error: roleCheckError } = await context.supabase.rpc("has_role", {
       _user_id: context.userId,
-      _role: "admin",
+      _role: "super_admin",
     });
     if (roleCheckError) throw new Error(roleCheckError.message);
-    if (!isAdmin) throw new Error("Only Admins can invite users.");
+    if (!isAdmin) throw new Error("Only Super Admins can manage users.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const email = data.email.trim().toLowerCase();

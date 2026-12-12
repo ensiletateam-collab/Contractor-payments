@@ -1,4 +1,5 @@
-﻿import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useNavigate, useLocation } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/hooks/use-me";
@@ -38,8 +39,12 @@ const nav = [
 
 function Shell() {
   const me = useMe();
+  const location = useLocation();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const isPaymentRequestAdmin = me.roles.includes("admin") && !me.roles.includes("super_admin");
+  const adminAllowed = location.pathname === "/projects" || location.pathname.startsWith("/projects/");
+  useEffect(() => { if (isPaymentRequestAdmin && !adminAllowed) navigate({ to: "/projects", replace: true }); }, [isPaymentRequestAdmin, adminAllowed, navigate]);
 
   async function signOut() {
     await qc.cancelQueries();
@@ -69,7 +74,7 @@ function Shell() {
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
         <div className="px-5 py-5 font-display text-lg font-semibold text-sidebar-primary">Contractor payments</div>
         <nav className="flex-1 space-y-0.5 px-2">
-          {[...nav, ...(me.isAdmin ? [{ to: "/users", label: "Users & roles", icon: Users } as const] : [])].map((n) => (
+          {[...(isPaymentRequestAdmin ? nav.filter((n) => n.to === "/projects") : nav), ...(me.isAdmin ? [{ to: "/users", label: "Users & roles", icon: Users } as const] : [])].map((n) => (
             <Link
               key={n.to}
               to={n.to}
@@ -90,7 +95,7 @@ function Shell() {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex gap-1 overflow-x-auto border-b border-border bg-sidebar p-2 md:hidden">
-          {[...nav, ...(me.isAdmin ? [{ to: "/users", label: "Users & roles", icon: Users } as const] : [])].map((n) => (
+          {[...(isPaymentRequestAdmin ? nav.filter((n) => n.to === "/projects") : nav), ...(me.isAdmin ? [{ to: "/users", label: "Users & roles", icon: Users } as const] : [])].map((n) => (
             <Link key={n.to} to={n.to} className="whitespace-nowrap rounded px-3 py-1.5 text-xs text-sidebar-foreground" activeProps={{ className: "bg-sidebar-accent text-sidebar-primary" }}>
               {n.label}
             </Link>
@@ -98,7 +103,7 @@ function Shell() {
           <button onClick={signOut} className="px-3 text-xs text-sidebar-foreground">Sign out</button>
         </div>
         <main className="mx-auto w-full max-w-7xl flex-1 p-6 md:p-8">
-          <Outlet />
+          {!isPaymentRequestAdmin || adminAllowed ? <Outlet /> : null}
         </main>
       </div>
     </div>

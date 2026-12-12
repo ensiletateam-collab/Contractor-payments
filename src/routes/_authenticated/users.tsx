@@ -23,7 +23,8 @@ export const Route = createFileRoute("/_authenticated/users")({
 });
 
 const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
-  admin: "Manage users and all company settings",
+  admin: "Create payment requests only",
+  super_admin: "Full access to all operations and user roles",
   project_manager: "Manage projects, contractors, and work setup",
   supervisor: "Complete and verify work checklists",
   accounts: "Record payments and maintain contractor details",
@@ -65,9 +66,9 @@ function Users() {
   }, [profiles, roles, accountStatus, search]);
   const assignedCount = profiles.filter((profile) => roles.some((role) => role.user_id === profile.id)).length;
   const activeProfileIds = new Set(profiles.filter((profile) => profile.active && accountStatus.get(profile.id) !== false).map((profile) => profile.id));
-  const adminCount = roles.filter((role) => role.role === "admin" && activeProfileIds.has(role.user_id)).length;
+  const adminCount = roles.filter((role) => role.role === "super_admin" && activeProfileIds.has(role.user_id)).length;
 
-  if (!me.isAdmin) return <p className="text-muted-foreground">Only Admins can manage users.</p>;
+  if (!me.isAdmin) return <p className="text-muted-foreground">Only Super Admins can manage users.</p>;
 
   async function toggle(userId: string, role: AppRole, enabled: boolean) {
     const result = enabled
@@ -119,7 +120,7 @@ function Users() {
       <section className="grid gap-3 sm:grid-cols-3" aria-label="User access summary">
         <SummaryCard label="Total users" value={String(profiles.length)} icon={<UsersRound className="h-4 w-4" />} />
         <SummaryCard label="Access assigned" value={String(assignedCount)} icon={<KeyRound className="h-4 w-4" />} />
-        <SummaryCard label="Administrators" value={String(adminCount)} icon={<ShieldCheck className="h-4 w-4" />} />
+        <SummaryCard label="Super Admins" value={String(adminCount)} icon={<ShieldCheck className="h-4 w-4" />} />
       </section>
 
       <section>
@@ -190,7 +191,7 @@ function Users() {
                     <div className="flex flex-wrap gap-2">
                     {ALL_ROLES.map((role) => {
                       const checked = userRoles.includes(role);
-                      const isOwnAdminRole = isSelf && role === "admin";
+                      const isOwnAdminRole = isSelf && role === "super_admin";
                       return (
                         <label key={role} title={ROLE_DESCRIPTIONS[role]} className={`flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors ${checked ? "bg-primary/10" : "hover:bg-muted"} ${isOwnAdminRole ? "cursor-not-allowed opacity-70" : "cursor-pointer"}`}>
                           <Checkbox checked={checked} disabled={isOwnAdminRole} onCheckedChange={(value) => void toggle(profile.id, role, !!value)} aria-label={`${checked ? "Remove" : "Assign"} ${ROLE_LABELS[role]} for ${displayName}`} />
@@ -199,7 +200,7 @@ function Users() {
                       );
                     })}
                     </div>
-                    {isSelf && <p className="mt-2 text-xs text-muted-foreground">Your Admin role is protected.</p>}
+                    {isSelf && <p className="mt-2 text-xs text-muted-foreground">Your Super Admin role is protected.</p>}
                   </td></tr>}
                 </Fragment>
               );

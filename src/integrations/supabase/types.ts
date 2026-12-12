@@ -635,7 +635,7 @@ export type Database = {
     };
     Enums: {
       amount_type: "fixed" | "percent";
-      app_role: "admin" | "super_admin" | "project_manager" | "supervisor" | "accounts" | "ceo";
+      app_role: "admin" | "project_manager" | "supervisor" | "accounts" | "ceo";
       stage_status: "pending" | "eligible" | "approved" | "paid" | "rejected";
     };
     CompositeTypes: {
@@ -759,7 +759,7 @@ export const Constants = {
   public: {
     Enums: {
       amount_type: ["fixed", "percent"],
-      app_role: ["admin", "super_admin", "project_manager", "supervisor", "accounts", "ceo"],
+      app_role: ["admin", "project_manager", "supervisor", "accounts", "ceo"],
       stage_status: ["pending", "eligible", "approved", "paid", "rejected"],
     },
   },

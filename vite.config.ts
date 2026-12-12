@@ -11,8 +11,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     nitro: {
-      // Build as Vercel Functions on Vercel and keep a standalone server locally.
-      preset: process.env.VERCEL ? "vercel" : "node-server",
+      preset: "node-server",
     },
     tanstackStart: {
       server: { entry: "server" },

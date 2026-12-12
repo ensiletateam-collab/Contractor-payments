@@ -140,9 +140,9 @@ function ProjectPage() {
               <>
                 <ProjectDialog project={project} />
                 <BoqImportLink projectId={projectId} hasSavedBoq={Boolean(savedBoq)} />
+                <WorkDialog projectId={projectId} />
               </>
             )}
-            {me.canCreatePaymentRequest && <WorkDialog projectId={projectId} />}
             {me.canDeleteProject && (
               <DeleteProjectButton projectId={projectId} projectName={project.name} />
             )}
@@ -260,7 +260,7 @@ function ProjectPage() {
             <p className="mt-1 text-sm text-muted-foreground">
               Add a work item with a category, contractor, and contract amount to get started.
             </p>
-            {me.canCreatePaymentRequest && (
+            {me.canManage && (
               <div className="mt-4">
                 <WorkDialog projectId={projectId} />
               </div>
@@ -425,8 +425,6 @@ function DeleteProjectButton({
 }
 
 function WorkDialog({ projectId }: { projectId: string }) {
-  const me = useMe();
-  const isRequestAdmin = me.roles.includes("admin") && !me.roles.includes("super_admin");
   const [open, setOpen] = useState(false);
   const [sequential, setSequential] = useState(true);
   const { data: cats = [] } = useCategories();
@@ -478,12 +476,12 @@ function WorkDialog({ projectId }: { projectId: string }) {
       <DialogTrigger asChild>
         <Button>
           <Plus className="mr-1 h-4 w-4" />
-          {isRequestAdmin ? "Create payment request" : "Add work"}
+          Add work
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isRequestAdmin ? "Create payment request" : "Add work / estimate"}</DialogTitle>
+          <DialogTitle>Add work / estimate</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
           <div>
@@ -538,7 +536,7 @@ function WorkDialog({ projectId }: { projectId: string }) {
             <Switch checked={sequential} onCheckedChange={setSequential} /> Sequential stages (next
             opens only after previous is complete)
           </label>
-          <Button type="submit">{isRequestAdmin ? "Submit payment request" : "Create work"}</Button>
+          <Button type="submit">Create work</Button>
         </form>
       </DialogContent>
     </Dialog>

@@ -21,9 +21,21 @@ export const Route = createFileRoute("/")({
 function Index() {
   const navigate = useNavigate();
   useEffect(() => {
+    let active = true;
+
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard", replace: true });
+      if (active && data.session) navigate({ to: "/dashboard", replace: true });
     });
+
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active || !session) return;
+      navigate({ to: event === "PASSWORD_RECOVERY" ? "/reset-password" : "/dashboard", replace: true });
+    });
+
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
   }, [navigate]);
 
   const steps = [

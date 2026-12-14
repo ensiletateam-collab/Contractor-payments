@@ -22,6 +22,7 @@ function AuthPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [forgotPassword, setForgotPassword] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -38,6 +39,16 @@ function AuthPage() {
     event.preventDefault();
     setBusy(true);
     try {
+      if (forgotPassword) {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (error) throw error;
+        toast.success("Password reset link sent. Check your email.");
+        setForgotPassword(false);
+        return;
+      }
+
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
     } catch (error) {
@@ -66,16 +77,29 @@ function AuthPage() {
             <Label htmlFor="email">Email</Label>
             <Input id="email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pw">Password</Label>
-            <Input id="pw" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
-          </div>
+          {!forgotPassword && (
+            <div className="space-y-1.5">
+              <Label htmlFor="pw">Password</Label>
+              <Input id="pw" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+            </div>
+          )}
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? "Signing in…" : "Sign in"}
           </Button>
-          <p className="pt-2 text-center text-sm text-muted-foreground">
-            Need access? Contact your administrator to receive an invitation.
-          </p>
+          <div className="pt-2 text-center text-sm text-muted-foreground">
+            {!forgotPassword ? (
+              <>
+                <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => setForgotPassword(true)}>
+                  Forgot password?
+                </button>
+                <p className="mt-3">Need access? Contact your administrator to receive an invitation.</p>
+              </>
+            ) : (
+              <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => setForgotPassword(false)}>
+                Return to sign in
+              </button>
+            )}
+          </div>
         </form>
       </div>
     </div>

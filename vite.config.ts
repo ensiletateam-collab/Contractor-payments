@@ -11,7 +11,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     nitro: {
-      preset: "node-server",
+      // Keep the local Node server output, but emit Vercel's build-output
+      // format in CI so the deployment is treated as an SSR app instead of a
+      // static Vite site expecting dist/.
+      preset: process.env.VERCEL ? "vercel" : "node-server",
     },
     tanstackStart: {
       server: { entry: "server" },

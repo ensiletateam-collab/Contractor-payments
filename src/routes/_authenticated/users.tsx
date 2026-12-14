@@ -23,11 +23,11 @@ export const Route = createFileRoute("/_authenticated/users")({
 });
 
 const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
-  admin: "Manage users and all company settings",
-  project_manager: "Manage projects, contractors, and work setup",
-  supervisor: "Complete and verify work checklists",
-  accounts: "Record payments and maintain contractor details",
-  ceo: "Review and approve project stages",
+  admin: "Complete access (legacy Super Admin)", super_admin: "Manage users and all company settings",
+  project_manager: "Manage projects and workflow (legacy Head of Operations)", head_operations: "Create projects and monitor the complete workflow",
+  supervisor: "Record site progress (legacy Site Supervisor)", site_supervisor: "Record physical work progress and photos",
+  accounts: "Record payments (legacy Accountant)", accountant: "Record payments and payment history",
+  ceo: "Review and approve project stages", purchaser: "Create contractor work and manage POs", design: "View assigned non-financial project work",
 };
 
 function Users() {

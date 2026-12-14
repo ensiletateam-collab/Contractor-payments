@@ -7,6 +7,7 @@ import { PageHeader, Stat } from "@/components/page-header";
 import { downloadCsv, useProfiles } from "@/lib/queries";
 import { fmtDate, inr } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { useMe } from "@/hooks/use-me";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -29,6 +30,7 @@ const paymentModes = [
 ];
 
 function Payments() {
+  const me = useMe();
   const { data: names } = useProfiles();
   const [search, setSearch] = useState("");
   const [mode, setMode] = useState("all");
@@ -38,8 +40,8 @@ function Payments() {
     queryKey: ["payments", "all"],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("payments")
-        .select("*, projects(name), works(title), contractors(name), stages(seq,name)")
+        .from("payments_access_view")
+        .select("*")
         .order("paid_on", { ascending: false });
       if (error) throw error;
       return data ?? [];
@@ -51,10 +53,9 @@ function Payments() {
     return pays.filter((p) => {
       const recordedBy = names?.get(p.paid_by) ?? "";
       const searchable = [
-        p.projects?.name,
-        p.contractors?.name,
-        p.works?.title,
-        p.stages?.name,
+        p.project_name,
+        p.contractor_name,
+        p.work_title,
         p.mode,
         p.reference,
         recordedBy,
@@ -74,16 +75,17 @@ function Payments() {
     ["Date", "Project", "Contractor", "Work", "Stage", "Mode", "Reference", "Amount", "Recorded by"],
     ...filteredPays.map((p) => [
       p.paid_on,
-      p.projects?.name ?? "",
-      p.contractors?.name ?? "",
-      p.works?.title ?? "",
-      p.stages ? `${p.stages.seq}. ${p.stages.name}` : "",
+      p.project_name ?? "",
+      p.contractor_name ?? "",
+      p.work_title ?? "",
       paymentModes.find((item) => item.value === p.mode)?.label ?? p.mode,
       p.reference ?? "",
       Number(p.amount),
       names?.get(p.paid_by) ?? "",
     ]),
   ]);
+
+  if (!me.canSeeFinancial) return <div className="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">Payment information is available only to authorized financial roles.</div>;
 
   return (
     <div className="space-y-6">
@@ -198,12 +200,12 @@ function Payments() {
                   <tr key={p.id} className="border-t border-border transition-colors hover:bg-muted/30">
                     <td className="whitespace-nowrap px-4 py-4 align-top text-muted-foreground">{fmtDate(p.paid_on)}</td>
                     <td className="max-w-[300px] px-4 py-4 align-top">
-                      <div className="font-medium">{p.projects?.name ?? "Unassigned project"}</div>
+                      <div className="font-medium">{p.project_name ?? "Unassigned project"}</div>
                       <div className="mt-1 truncate text-xs text-muted-foreground">
-                        {p.works?.title ?? "Work"}{p.stages ? ` · Stage ${p.stages.seq}: ${p.stages.name}` : ""}
+                        {p.work_title ?? "Work"}
                       </div>
                     </td>
-                    <td className="px-4 py-4 align-top font-medium">{p.contractors?.name ?? "—"}</td>
+                    <td className="px-4 py-4 align-top font-medium">{p.contractor_name ?? "—"}</td>
                     <td className="px-4 py-4 align-top">
                       <div>{paymentModes.find((item) => item.value === p.mode)?.label ?? p.mode}</div>
                       {p.reference && <div className="mt-1 text-xs text-muted-foreground">Ref: {p.reference}</div>}

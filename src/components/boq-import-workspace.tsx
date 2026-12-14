@@ -120,7 +120,7 @@ export function BoqImportWorkspace({
     queryKey: ["boq-import-draft", projectId],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("boq_import_drafts")
+        .from("boq_import_drafts_access_view")
         .select("*")
         .eq("project_id", projectId)
         .maybeSingle();
@@ -143,7 +143,7 @@ export function BoqImportWorkspace({
     ) => {
       setDraftSaveStatus("saving");
       const write = draftWriteQueue.current.then(async () => {
-        const { data, error } = await supabase
+        const { error } = await supabase
           .from("boq_import_drafts")
           .upsert(
             {
@@ -155,11 +155,9 @@ export function BoqImportWorkspace({
               updated_at: new Date().toISOString(),
             },
             { onConflict: "project_id" },
-          )
-          .select("*")
-          .single();
+          );
         if (error) throw error;
-        qc.setQueryData(["boq-import-draft", projectId], data);
+        qc.setQueryData(["boq-import-draft", projectId], { project_id: projectId, file_hash: nextFileHash, file_name: nextFileName, is_confirmed: confirmed, items: nextItems });
       });
       draftWriteQueue.current = write.catch(() => undefined);
       try {
@@ -250,7 +248,7 @@ export function BoqImportWorkspace({
       setProgress("Checking whether this file was already imported…");
       const digest = await hashFile(file);
       const { data: existing, error: lookupError } = await supabase
-        .from("boq_imports")
+        .from("boq_imports_access_view")
         .select("id,file_name")
         .eq("project_id", projectId)
         .eq("file_hash", digest)
@@ -545,7 +543,7 @@ export function BoqImportWorkspace({
         throw new Error("The database still has the old BOQ duplicate check and did not sync these assignment changes. Apply the latest BOQ migrations, then confirm again.");
       }
       const { data: syncedWorks, error: syncCheckError } = await supabase
-        .from("works")
+        .from("works_financial_view")
         .select("id")
         .eq("project_id", projectId)
         .eq("boq_import_id", result.import_id);
@@ -554,17 +552,15 @@ export function BoqImportWorkspace({
       await qc.invalidateQueries({ queryKey: ["works-full"] });
       await qc.refetchQueries({ queryKey: ["works-full"], type: "all" });
       await qc.invalidateQueries({ queryKey: ["project-work-progress", projectId] });
-      const { data: confirmedDraft, error: confirmDraftError } = await supabase
+      const { error: confirmDraftError } = await supabase
         .from("boq_import_drafts")
         .update({ is_confirmed: allWorkItemsReady, updated_at: new Date().toISOString() })
-        .eq("project_id", projectId)
-        .select("*")
-        .single();
+        .eq("project_id", projectId);
       if (confirmDraftError) {
         toast.error("The BOQ was imported, but its saved view could not be marked as confirmed.");
       } else {
         setIsConfirmed(allWorkItemsReady);
-        qc.setQueryData(["boq-import-draft", projectId], confirmedDraft);
+        qc.setQueryData(["boq-import-draft", projectId], (current: Record<string, unknown> | undefined) => ({ ...(current ?? {}), is_confirmed: allWorkItemsReady }));
       }
       if (allWorkItemsReady) {
         toast.success(`${result.work_count ?? readyWorkCount} BOQ work items are saved in this project's Works section.`);

@@ -64,12 +64,14 @@ function Shell() {
     );
   }
 
+  const visibleNav = me.canSeeFinancial ? nav : nav.filter((item) => item.to === "/dashboard" || item.to === "/projects");
+
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
         <div className="px-5 py-5 font-display text-lg font-semibold text-sidebar-primary">Contractor payments</div>
         <nav className="flex-1 space-y-0.5 px-2">
-          {[...nav, ...(me.isAdmin ? [{ to: "/users", label: "Users & roles", icon: Users } as const] : [])].map((n) => (
+          {[...visibleNav, ...(me.isAdmin ? [{ to: "/users", label: "Users & roles", icon: Users } as const] : [])].map((n) => (
             <Link
               key={n.to}
               to={n.to}
@@ -90,7 +92,7 @@ function Shell() {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex gap-1 overflow-x-auto border-b border-border bg-sidebar p-2 md:hidden">
-          {[...nav, ...(me.isAdmin ? [{ to: "/users", label: "Users & roles", icon: Users } as const] : [])].map((n) => (
+          {[...visibleNav, ...(me.isAdmin ? [{ to: "/users", label: "Users & roles", icon: Users } as const] : [])].map((n) => (
             <Link key={n.to} to={n.to} className="whitespace-nowrap rounded px-3 py-1.5 text-xs text-sidebar-foreground" activeProps={{ className: "bg-sidebar-accent text-sidebar-primary" }}>
               {n.label}
             </Link>

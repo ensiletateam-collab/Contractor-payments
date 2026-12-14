@@ -8,14 +8,14 @@ import type { Database } from "@/integrations/supabase/types";
 const inviteUserSchema = z.object({
   fullName: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("Enter a valid email address").max(254),
-  role: z.enum(["admin", "project_manager", "supervisor", "accounts", "ceo"]),
+  role: z.enum(["super_admin", "head_operations", "admin", "purchaser", "accountant", "design", "site_supervisor"]),
 });
 
 const createEmployeeSchema = z.object({
   fullName: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("Enter a valid email address").max(254),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
-  role: z.enum(["admin", "project_manager", "supervisor", "accounts", "ceo"]),
+  role: z.enum(["super_admin", "head_operations", "admin", "purchaser", "accountant", "design", "site_supervisor"]),
 });
 
 const userIdSchema = z.object({ userId: z.string().uuid() });
@@ -44,7 +44,7 @@ async function getAdminAccounts(supabaseAdmin: AppSupabaseClient) {
 
 async function protectLastAdmin(supabaseAdmin: AppSupabaseClient, targetUserId: string) {
   const [{ data: adminRoles, error: rolesError }, accounts] = await Promise.all([
-    supabaseAdmin.from("user_roles").select("user_id").eq("role", "admin"),
+    supabaseAdmin.from("user_roles").select("user_id").in("role", ["admin", "super_admin"]),
     getAdminAccounts(supabaseAdmin),
   ]);
   if (rolesError) throw new Error("Could not verify administrator accounts.");

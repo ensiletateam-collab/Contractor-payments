@@ -21,16 +21,29 @@ export function useMe() {
   });
   const roles = q.data?.roles ?? [];
   const has = (...r: AppRole[]) => roles.some((x) => r.includes(x));
+  const isSuperAdmin = has("admin", "super_admin");
+  const isHeadOperations = has("project_manager", "head_operations", "ceo");
+  const isPurchaser = has("purchaser");
+  const isAccountant = has("accounts", "accountant");
+  const isSiteSupervisor = has("supervisor", "site_supervisor");
+  const canSeeFinancial = isSuperAdmin || isHeadOperations || isPurchaser || isAccountant;
   return {
     ...q,
     roles,
     has,
-    canManage: has("admin", "project_manager"),
-    canManageContractors: has("admin", "project_manager", "accounts"),
-    canVerify: has("admin", "project_manager", "supervisor"),
-    canApprove: has("admin", "project_manager", "ceo"),
-    canPay: has("admin", "accounts"),
-    canDeleteProject: has("admin", "ceo"),
-    isAdmin: has("admin"),
+    isSuperAdmin,
+    isHeadOperations,
+    isPurchaser,
+    isAccountant,
+    isSiteSupervisor,
+    canSeeFinancial,
+    canManage: isSuperAdmin || isHeadOperations || isPurchaser,
+    canManageProjects: isSuperAdmin || isHeadOperations,
+    canManageContractors: isSuperAdmin || isHeadOperations || isPurchaser || isAccountant,
+    canVerify: isSuperAdmin || isHeadOperations || isAccountant || isSiteSupervisor,
+    canApprove: isSuperAdmin || isHeadOperations,
+    canPay: isSuperAdmin || isAccountant,
+    canDeleteProject: isSuperAdmin,
+    isAdmin: isSuperAdmin,
   };
 }

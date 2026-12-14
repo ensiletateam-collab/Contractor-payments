@@ -239,7 +239,7 @@ function DeleteCategoryButton({ id, name }: { id: string; name: string }) {
 
   async function remove() {
     const { data: usage, error: usageError } = await supabase
-      .from("works")
+      .from("works_financial_view")
       .select("id")
       .eq("category_id", id)
       .limit(1);

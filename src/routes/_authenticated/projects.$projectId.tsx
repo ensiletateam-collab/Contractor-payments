@@ -1,6 +1,6 @@
 ﻿import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Stat } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -30,9 +30,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { ArrowUpRight, BriefcaseBusiness, CalendarDays, MapPin, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, CalendarDays, MapPin, Plus, Trash2, Users } from "lucide-react";
 import { ProjectDialog } from "@/components/project-dialog";
 import { BoqImportLink } from "@/components/boq-import-workspace";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export const Route = createFileRoute("/_authenticated/projects/$projectId")({
   head: () => ({ meta: [{ title: "Project — Contractor payments" }] }),
@@ -50,7 +51,7 @@ function ProjectPage() {
     queryKey: ["project", projectId],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("projects")
+        .from("projects_access_view")
         .select("*")
         .eq("id", projectId)
         .single();
@@ -62,25 +63,26 @@ function ProjectPage() {
     queryKey: ["boq-import-draft", projectId],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("boq_import_drafts")
+        .from("boq_import_drafts_access_view")
         .select("*")
         .eq("project_id", projectId)
         .maybeSingle();
       if (error) throw error;
       return data;
     },
-    enabled: me.canManage,
+    enabled: me.canManageProjects,
   });
   const { data: all = [], isLoading: worksLoading, error: worksError } = useWorksFull();
   const works = all.filter((w) => w.project_id === projectId);
   const { data: archivedWorks = [] } = useQuery({
     queryKey: ["archived-boq-works", projectId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("works")
-        .select("*, projects(name), contractors(name), work_categories(name), stages(id,seq,name,amount,status)")
+      const view = me.canSeeFinancial ? "works_financial_view" : "works_site_view";
+      const { data, error } = await supabase.from(view)
+        .select("*")
         .eq("project_id", projectId).eq("boq_active", false).order("created_at");
       if (error) throw error;
-      return (data ?? []) as unknown as WorkFull[];
+      return (data ?? []).map((work) => ({ ...work, projects: { name: work.project_name }, contractors: { name: work.contractor_name }, work_categories: work.category_name ? { name: work.category_name } : null, stages: Array.isArray(work.stages) ? work.stages : [] })) as unknown as WorkFull[];
     },
   });
   const { data: progressLogs = [] } = useQuery({
@@ -88,7 +90,7 @@ function ProjectPage() {
     enabled: works.length + archivedWorks.length > 0,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("work_progress_logs")
+        .from("work_progress_access_view")
         .select("work_id,progress_percent,progress_date,created_at")
         .in("work_id", [...works, ...archivedWorks].map((work) => work.id))
         .order("progress_date", { ascending: false })
@@ -136,13 +138,14 @@ function ProjectPage() {
         subtitle="Project overview, contractor work, and payment progress."
         actions={
           <>
-            {me.canManage && (
+            {me.canManageProjects && (
               <>
                 <ProjectDialog project={project} />
                 <BoqImportLink projectId={projectId} hasSavedBoq={Boolean(savedBoq)} />
-                <WorkDialog projectId={projectId} />
+                <ProjectAssignments projectId={projectId} />
               </>
             )}
+            {me.canManage && <WorkDialog projectId={projectId} />}
             {me.canDeleteProject && (
               <DeleteProjectButton projectId={projectId} projectName={project.name} />
             )}
@@ -150,7 +153,7 @@ function ProjectPage() {
         }
       />
 
-      <section
+      {me.canSeeFinancial && <section
         className="rounded-lg border border-border bg-card p-4 sm:p-5"
         aria-label="Project details"
       >
@@ -190,9 +193,9 @@ function ProjectPage() {
             {project.notes}
           </p>
         )}
-      </section>
+      </section>}
 
-      <section
+      {me.canSeeFinancial && <section
         aria-label="Project financial summary"
         className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
@@ -200,9 +203,9 @@ function ProjectPage() {
         <Stat label="Paid to date" value={inr(s.paid)} tone="success" />
         <Stat label="Approved and eligible" value={inr(s.approved + s.eligible)} tone="warning" />
         <Stat label="Balance remaining" value={inr(s.balance)} />
-      </section>
+      </section>}
 
-      <section
+      {me.canSeeFinancial && <section
         className="rounded-lg border border-border bg-card p-4 sm:p-5"
         aria-label="Project payment progress"
       >
@@ -239,7 +242,7 @@ function ProjectPage() {
             {paidStageCount} of {stageCount} stages paid
           </span>
         </div>
-      </section>
+      </section>}
 
       <section>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
@@ -323,7 +326,19 @@ function ProjectPage() {
   );
 }
 
+function ProjectAssignments({ projectId }: { projectId: string }) {
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const qc = useQueryClient();
+  const { data: people = [] } = useQuery({ queryKey: ["site-supervisors"], queryFn: async () => { const [{ data: profiles }, { data: roles }] = await Promise.all([supabase.from("profiles").select("id,full_name,email").order("full_name"), supabase.from("user_roles").select("user_id,role")]); const ids = new Set((roles ?? []).filter((role) => role.role === "supervisor" || role.role === "site_supervisor").map((role) => role.user_id)); return (profiles ?? []).filter((profile) => ids.has(profile.id)); } });
+  const { data: assigned = [] } = useQuery({ queryKey: ["project-assignments", projectId], queryFn: async () => { const { data, error } = await supabase.from("project_assignments").select("user_id").eq("project_id", projectId); if (error) throw error; return data ?? []; } });
+  useEffect(() => { if (open) setSelected(assigned.map((row) => row.user_id)); }, [open, assigned]);
+  async function save() { const current = new Set(assigned.map((row) => row.user_id)); const next = new Set(selected); const removed = [...current].filter((id) => !next.has(id)); const added = [...next].filter((id) => !current.has(id)); if (removed.length) await supabase.from("project_assignments").delete().eq("project_id", projectId).in("user_id", removed); if (added.length) { const { error } = await supabase.from("project_assignments").insert(added.map((user_id) => ({ project_id: projectId, user_id }))); if (error) { toast.error(errMsg(error)); return; } } toast.success("Site supervisor assignments updated"); setOpen(false); qc.invalidateQueries(); }
+  return <Dialog open={open} onOpenChange={setOpen}><DialogTrigger asChild><Button variant="outline"><Users className="mr-1 h-4 w-4" />Assign site team</Button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Assign site supervisors</DialogTitle></DialogHeader><div className="space-y-2">{people.length ? people.map((person) => <label key={person.id} className="flex items-center gap-3 rounded-md border border-border p-3 text-sm"><Checkbox checked={selected.includes(person.id)} onCheckedChange={(value) => setSelected((current) => value ? [...new Set([...current, person.id])] : current.filter((id) => id !== person.id))} /><span>{person.full_name || person.email || "Site supervisor"}</span></label>) : <p className="text-sm text-muted-foreground">Create a Site Supervisor account first.</p>}</div><Button onClick={() => void save()}>Save assignments</Button></DialogContent></Dialog>;
+}
+
 function WorkSummaryCard({ work, dailyProgress }: { work: WorkFull; dailyProgress: number | undefined }) {
+  const me = useMe();
   const summary = summarize([work]);
   const stages = [...work.stages].sort((a, b) => a.seq - b.seq);
   const paymentProgress = summary.contract > 0 ? Math.min(100, Math.round((summary.paid / summary.contract) * 100)) : 0;
@@ -341,28 +356,28 @@ function WorkSummaryCard({ work, dailyProgress }: { work: WorkFull; dailyProgres
         </div>
         <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground group-hover:text-primary" />
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-2 rounded-md bg-muted/40 p-3">
+      {me.canSeeFinancial && <div className="mt-3 grid grid-cols-3 gap-2 rounded-md bg-muted/40 p-3">
         <div><p className="text-xs text-muted-foreground">Amount</p><p className="num mt-1 truncate text-sm font-semibold">{Number(work.contract_amount) > 0 ? inr(work.contract_amount) : "Unpriced"}</p></div>
         <div className="border-l border-border pl-2"><p className="text-xs text-muted-foreground">Paid</p><p className="num mt-1 truncate text-sm font-semibold text-success">{inr(summary.paid)}</p></div>
         <div className="border-l border-border pl-2"><p className="text-xs text-muted-foreground">Balance</p><p className="num mt-1 truncate text-sm font-semibold">{inr(summary.balance)}</p></div>
-      </div>
+      </div>}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div>
           <div className="mb-1.5 flex justify-between text-xs"><span className="text-muted-foreground">Work progress</span><span className="font-medium">{dailyProgress == null ? "Not reported" : `${dailyProgress}%`}</span></div>
           <div className="h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${dailyProgress ?? 0}%` }} /></div>
         </div>
-        <div>
+        {me.canSeeFinancial && <div>
           <div className="mb-1.5 flex justify-between text-xs"><span className="text-muted-foreground">Payment progress</span><span className="font-medium">{paymentProgress}%</span></div>
           <div className="h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-success" style={{ width: `${paymentProgress}%` }} /></div>
-        </div>
+        </div>}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
+      {me.canSeeFinancial && <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
         {stages.length === 0 ? <span className="text-xs text-muted-foreground">Open this item to add payment stages</span> : stages.map((stage) => (
           <div key={stage.id} className="flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1.5 text-xs">
             <span className="max-w-32 truncate font-medium">{stage.seq}. {stage.name}</span><span className="num text-muted-foreground">{inr(stage.amount)}</span><StatusBadge status={stage.status} />
           </div>
         ))}
-      </div>
+      </div>}
     </Link>
   );
 }
@@ -435,40 +450,36 @@ function WorkDialog({ projectId }: { projectId: string }) {
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const amount = Number(f.get("amount"));
+    const quantity = Number(f.get("quantity"));
+    const rate = Number(f.get("rate"));
     const nStages = Number(f.get("stages") || 0);
-    const { data, error } = await supabase
-      .from("works")
-      .insert({
-        project_id: projectId,
-        category_id: String(f.get("category_id") || "") || null,
-        contractor_id: String(f.get("contractor_id")),
-        title: String(f.get("title")),
-        contract_amount: amount,
-        sequential,
-      })
-      .select("id")
-      .single();
+    const file = (f.get("po_document") as File | null) ?? null;
+    let poDocumentPath = "";
+    if (file && file.size > 0) {
+      const path = `po/${projectId}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+      const upload = await supabase.storage.from("contractor-po-documents").upload(path, file, { upsert: false });
+      if (upload.error) { toast.error(errMsg(upload.error)); return; }
+      poDocumentPath = path;
+    }
+    const { data, error } = await supabase.rpc("create_contractor_work", {
+      _project_id: projectId,
+      _category_id: String(f.get("category_id") || "") || null,
+      _contractor_id: String(f.get("contractor_id")),
+      _title: String(f.get("title")),
+      _quantity: quantity,
+      _unit: String(f.get("unit")),
+      _rate: rate,
+      _po_document_path: poDocumentPath || null,
+      _sequential: sequential,
+      _stage_count: nStages,
+    });
     if (error) {
       toast.error(errMsg(error));
       return;
     }
-    if (nStages > 0) {
-      const base = Math.floor((100 / nStages) * 100) / 100;
-      const rows = Array.from({ length: nStages }, (_, i) => ({
-        work_id: data.id,
-        seq: i + 1,
-        name: `Stage ${i + 1}`,
-        amount_type: "percent" as const,
-        amount_value:
-          i === nStages - 1 ? Math.round((100 - base * (nStages - 1)) * 100) / 100 : base,
-      }));
-      const r = await supabase.from("stages").insert(rows);
-      if (r.error) toast.error(errMsg(r.error));
-    }
     qc.invalidateQueries();
     setOpen(false);
-    navigate({ to: "/works/$workId", params: { workId: data.id } });
+    navigate({ to: "/works/$workId", params: { workId: String(data) } });
   }
 
   return (
@@ -481,12 +492,12 @@ function WorkDialog({ projectId }: { projectId: string }) {
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add work / estimate</DialogTitle>
+      <DialogTitle>Add contractor work / PO</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-3">
           <div>
-            <Label>Title</Label>
-            <Input name="title" required placeholder="e.g. Workstations & storage" />
+            <Label>Work description</Label>
+            <Input name="title" required placeholder="e.g. Gypsum framework" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -520,15 +531,15 @@ function WorkDialog({ projectId }: { projectId: string }) {
                   ))}
               </select>
             </div>
-            <div>
-              <Label>Contract amount (₹)</Label>
-              <Input name="amount" type="number" min={0} step="0.01" required />
-            </div>
+            <div><Label>Quantity</Label><Input name="quantity" type="number" min={0.001} step="0.001" required /></div>
+            <div><Label>Unit</Label><Input name="unit" required placeholder="SQFT, RMTR, NOS" /></div>
+            <div><Label>Rate per unit (₹)</Label><Input name="rate" type="number" min={0} step="0.01" required /></div>
             <div>
               <Label>Quick stages (equal %)</Label>
               <Input name="stages" type="number" min={0} max={20} defaultValue={4} />
             </div>
           </div>
+          <div><Label>Contractor PO document</Label><Input name="po_document" type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" /></div>
           {contractors.length === 0 && (
             <p className="text-xs text-destructive">Add a contractor first in Contractors.</p>
           )}

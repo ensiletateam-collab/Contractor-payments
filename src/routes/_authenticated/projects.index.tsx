@@ -80,7 +80,7 @@ function Projects() {
       <PageHeader
         title="Projects"
         subtitle="Track project commitments, contractor work, and payment progress."
-        actions={me.canManage && <ProjectDialog />}
+        actions={me.canManageProjects && <ProjectDialog />}
       />
 
       <section
@@ -95,14 +95,14 @@ function Projects() {
           <p className="text-xs text-muted-foreground">Active projects</p>
           <p className="num mt-1 text-lg font-semibold text-info">{activeCount.toLocaleString()}</p>
         </div>
-        <div className="border-r border-border px-3 py-1">
+        {me.canSeeFinancial && <div className="border-r border-border px-3 py-1">
           <p className="text-xs text-muted-foreground">Contract value</p>
           <p className="num mt-1 text-lg font-semibold">{inr(portfolio.contract)}</p>
-        </div>
-        <div className="px-3 py-1">
+        </div>}
+        {me.canSeeFinancial && <div className="px-3 py-1">
           <p className="text-xs text-muted-foreground">Paid to date</p>
           <p className="num mt-1 text-lg font-semibold text-success">{inr(portfolio.paid)}</p>
-        </div>
+        </div>}
       </section>
 
       <section aria-label="Project directory">
@@ -192,7 +192,7 @@ function Projects() {
               ? "Create a project to start organizing work and payments."
               : "Try a different search or status filter."}
           </p>
-          {projects.length === 0 && me.canManage && (
+          {projects.length === 0 && me.canManageProjects && (
             <div className="mt-4">
               <ProjectDialog />
             </div>
@@ -207,9 +207,7 @@ function Projects() {
                 <TableHead>Client & location</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Work items</TableHead>
-                <TableHead className="text-right">Contract value</TableHead>
-                <TableHead className="text-right">Paid to date</TableHead>
-                <TableHead>Payment progress</TableHead>
+                {me.canSeeFinancial && <><TableHead className="text-right">Contract value</TableHead><TableHead className="text-right">Paid to date</TableHead><TableHead>Payment progress</TableHead></>}
                 <TableHead className="pr-4 text-right">Started</TableHead>
               </TableRow>
             </TableHeader>
@@ -255,13 +253,13 @@ function Projects() {
                       </span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{projectWorks.length}</TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
+                    {me.canSeeFinancial && <TableCell className="text-right font-medium tabular-nums">
                       {inr(summary.contract)}
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums text-success">
+                    </TableCell>}
+                    {me.canSeeFinancial && <TableCell className="text-right font-medium tabular-nums text-success">
                       {inr(summary.paid)}
-                    </TableCell>
-                    <TableCell>
+                    </TableCell>}
+                    {me.canSeeFinancial && <TableCell>
                       <div className="flex items-center gap-2">
                         <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary">
                           <div
@@ -273,7 +271,7 @@ function Projects() {
                           {progress}%
                         </span>
                       </div>
-                    </TableCell>
+                    </TableCell>}
                     <TableCell className="pr-4 text-right text-muted-foreground">
                       {project.start_date ? fmtDate(project.start_date) : "—"}
                       <Link

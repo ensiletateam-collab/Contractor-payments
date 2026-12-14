@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Stat, Empty } from "@/components/page-header";
 import { useWorksFull, summarize } from "@/lib/queries";
 import { fmtDate, inr } from "@/lib/format";
+import { useMe } from "@/hooks/use-me";
 
 export const Route = createFileRoute("/_authenticated/contractors/$contractorId")({
   head: () => ({ meta: [{ title: "Contractor ledger — Contractor payments" }] }),
@@ -12,14 +13,16 @@ export const Route = createFileRoute("/_authenticated/contractors/$contractorId"
 
 function Ledger() {
   const { contractorId } = Route.useParams();
-  const { data: c } = useQuery({ queryKey: ["contractor", contractorId], queryFn: async () => (await supabase.from("contractors").select("*").eq("id", contractorId).single()).data });
+  const me = useMe();
+  const { data: c } = useQuery({ queryKey: ["contractor", contractorId], queryFn: async () => (await supabase.from("contractors_access_view").select("*").eq("id", contractorId).single()).data });
   const { data: pays = [] } = useQuery({
     queryKey: ["payments", "c", contractorId],
-    queryFn: async () => (await supabase.from("payments").select("*, projects(name), works(title), stages(seq,name)").eq("contractor_id", contractorId).order("paid_on")).data ?? [],
+    queryFn: async () => (await supabase.from("payments_access_view").select("*").eq("contractor_id", contractorId).order("paid_on")).data ?? [],
   });
   const { data: all = [] } = useWorksFull();
   const works = all.filter((w) => w.contractor_id === contractorId);
   const s = summarize(works);
+  if (!me.canSeeFinancial) return <div className="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">Contractor financial information is restricted to authorized roles.</div>;
   if (!c) return null;
   let running = 0;
   return (
@@ -46,7 +49,7 @@ function Ledger() {
               {pays.map((p) => { running += Number(p.amount); return (
                 <tr key={p.id} className="border-t border-border">
                   <td className="num p-3">{fmtDate(p.paid_on)}</td>
-                  <td className="p-3">{p.projects?.name} / {p.works?.title} / {p.stages?.seq}. {p.stages?.name}</td>
+                  <td className="p-3">{p.project_name} / {p.work_title}</td>
                   <td className="p-3 capitalize">{p.mode.replace("_", " ")} {p.reference && `· ${p.reference}`}</td>
                   <td className="num p-3 text-right">{inr(p.amount)}</td><td className="num p-3 text-right">{inr(running)}</td>
                 </tr>); })}

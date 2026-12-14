@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { StageStatus } from "@/lib/format";
+import { useMe } from "@/hooks/use-me";
 
 export type WorkFull = {
   id: string;
   title: string;
-  contract_amount: number;
+  contract_amount: number | null;
+  po_rate?: number | null;
+  po_document_path?: string | null;
   sequential: boolean;
   project_id: string;
   contractor_id: string;
@@ -22,22 +25,27 @@ export type WorkFull = {
   projects: { name: string } | null;
   contractors: { name: string } | null;
   work_categories: { name: string } | null;
-  stages: { id: string; seq: number; name: string; amount: number; status: StageStatus }[];
+  work_progress_status?: string;
+  payment_status?: string;
+  stages: { id: string; seq: number; name: string; amount?: number | null; status: StageStatus }[];
 };
 
 export function useWorksFull() {
+  const me = useMe();
   return useQuery({
-    queryKey: ["works-full"],
+    queryKey: ["works-full", me.canSeeFinancial],
+    enabled: !me.isLoading && Boolean(me.data),
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("works")
-        .select("*, projects(name), contractors(name), work_categories(name), stages(id,seq,name,amount,status)")
-        .order("created_at");
+      const view = me.canSeeFinancial ? "works_financial_view" : "works_site_view";
+      const { data, error } = await supabase.from(view).select("*").order("created_at");
       if (error) throw error;
-      // Keep imported work visible if an environment is still applying the BOQ
-      // hierarchy migration, while excluding soft-archived revision rows when
-      // the new column is present.
-      return (data ?? []).filter((work) => !("boq_active" in work) || work.boq_active !== false) as unknown as WorkFull[];
+      return (data ?? []).filter((work) => !("boq_active" in work) || work.boq_active !== false).map((work) => ({
+        ...work,
+        projects: { name: work.project_name },
+        contractors: { name: work.contractor_name },
+        work_categories: work.category_name ? { name: work.category_name } : null,
+        stages: Array.isArray(work.stages) ? work.stages : [],
+      })) as unknown as WorkFull[];
     },
   });
 }
@@ -69,7 +77,7 @@ export function useProjects() {
   return useQuery({
     queryKey: ["projects"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("projects").select("*").order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("projects_access_view").select("*").order("created_at", { ascending: false });
       if (error) throw error;
       return data;
     },
@@ -79,7 +87,7 @@ export function useContractors() {
   return useQuery({
     queryKey: ["contractors"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("contractors").select("*").order("name");
+      const { data, error } = await supabase.from("contractors_access_view").select("*").order("name");
       if (error) throw error;
       return data;
     },

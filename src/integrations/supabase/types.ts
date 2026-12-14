@@ -289,6 +289,12 @@ export type Database = {
         };
         Relationships: [];
       };
+      project_assignments: {
+        Row: { id: string; project_id: string; user_id: string; assigned_by: string; created_at: string };
+        Insert: { id?: string; project_id: string; user_id: string; assigned_by?: string; created_at?: string };
+        Update: { id?: string; project_id?: string; user_id?: string; assigned_by?: string; created_at?: string };
+        Relationships: [];
+      };
       projects: {
         Row: {
           client_name: string | null;
@@ -433,31 +439,46 @@ export type Database = {
       };
       work_progress_logs: {
         Row: {
+          completed_quantity: number | null;
           created_at: string;
           created_by: string;
           id: string;
           notes: string;
           progress_date: string;
           progress_percent: number;
+          photo_paths: string[];
           work_id: string;
+          verified: boolean;
+          verified_at: string | null;
+          verified_by: string | null;
         };
         Insert: {
+          completed_quantity?: number | null;
           created_at?: string;
           created_by?: string;
           id?: string;
           notes: string;
           progress_date?: string;
           progress_percent: number;
+          photo_paths?: string[];
           work_id: string;
+          verified?: boolean;
+          verified_at?: string | null;
+          verified_by?: string | null;
         };
         Update: {
+          completed_quantity?: number | null;
           created_at?: string;
           created_by?: string;
           id?: string;
           notes?: string;
           progress_date?: string;
           progress_percent?: number;
+          photo_paths?: string[];
           work_id?: string;
+          verified?: boolean;
+          verified_at?: string | null;
+          verified_by?: string | null;
         };
         Relationships: [];
       };
@@ -494,11 +515,15 @@ export type Database = {
           created_at: string;
           id: string;
           notes: string | null;
+          payment_status: string;
+          po_document_path: string | null;
+          po_rate: number | null;
           project_id: string;
           quantity: number | null;
           sequential: boolean;
           title: string;
           unit: string | null;
+          work_progress_status: string;
         };
         Insert: {
           boq_active?: boolean;
@@ -514,11 +539,15 @@ export type Database = {
           created_at?: string;
           id?: string;
           notes?: string | null;
+          payment_status?: string;
+          po_document_path?: string | null;
+          po_rate?: number | null;
           project_id: string;
           quantity?: number | null;
           sequential?: boolean;
           title: string;
           unit?: string | null;
+          work_progress_status?: string;
         };
         Update: {
           boq_active?: boolean;
@@ -534,11 +563,15 @@ export type Database = {
           created_at?: string;
           id?: string;
           notes?: string | null;
+          payment_status?: string;
+          po_document_path?: string | null;
+          po_rate?: number | null;
           project_id?: string;
           quantity?: number | null;
           sequential?: boolean;
           title?: string;
           unit?: string | null;
+          work_progress_status?: string;
         };
         Relationships: [
           {
@@ -573,7 +606,34 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      projects_access_view: { Row: Database["public"]["Tables"]["projects"]["Row"]; Relationships: [] };
+      contractors_access_view: { Row: Database["public"]["Tables"]["contractors"]["Row"]; Relationships: [] };
+      works_site_view: {
+        Row: {
+          id: string; project_id: string; category_id: string | null; contractor_id: string; title: string;
+          quantity: number | null; unit: string | null; sequential: boolean; notes: string | null; created_at: string;
+          boq_import_id: string | null; boq_item_key: string | null; boq_parent_item_key: string | null;
+          boq_parent_title: string | null; boq_parent_quantity: number | null; boq_parent_unit: string | null;
+          boq_active: boolean; work_progress_status: string; project_name: string; contractor_name: string;
+          category_name: string | null; stages: Json;
+        }; Relationships: [];
+      };
+      works_financial_view: {
+        Row: {
+          id: string; project_id: string; category_id: string | null; contractor_id: string; title: string;
+          contract_amount: number; po_rate: number | null; po_document_path: string | null; quantity: number | null;
+          unit: string | null; sequential: boolean; notes: string | null; created_at: string; boq_import_id: string | null;
+          boq_item_key: string | null; boq_parent_item_key: string | null; boq_parent_title: string | null;
+          boq_parent_quantity: number | null; boq_parent_unit: string | null; boq_active: boolean;
+          work_progress_status: string; payment_status: string; project_name: string; contractor_name: string;
+          category_name: string | null; stages: Json;
+        }; Relationships: [];
+      };
+      work_stage_access_view: { Row: { id: string; work_id: string; seq: number; name: string; amount_type: string | null; amount_value: number | null; amount: number | null; status: string; created_at: string }; Relationships: [] };
+      work_progress_access_view: { Row: { id: string; work_id: string; progress_date: string; progress_percent: number; completed_quantity: number | null; notes: string; photo_paths: string[]; created_by: string; created_at: string; verified: boolean; verified_by: string | null; verified_at: string | null }; Relationships: [] };
+      payments_access_view: { Row: { id: string; stage_id: string; work_id: string; contractor_id: string; project_id: string; amount: number; paid_on: string; mode: string; reference: string | null; notes: string | null; paid_by: string; created_at: string; project_name: string; work_title: string; contractor_name: string }; Relationships: [] };
+      boq_imports_access_view: { Row: Database["public"]["Tables"]["boq_imports"]["Row"]; Relationships: [] };
+      boq_import_drafts_access_view: { Row: Database["public"]["Tables"]["boq_import_drafts"]["Row"]; Relationships: [] };
     };
     Functions: {
       confirm_boq_import: {
@@ -583,6 +643,10 @@ export type Database = {
       approve_stage: {
         Args: { _note?: string; _stage_id: string };
         Returns: undefined;
+      };
+      create_contractor_work: {
+        Args: { _category_id?: string | null; _contractor_id: string; _po_document_path?: string | null; _project_id: string; _quantity: number; _rate: number; _sequential?: boolean; _stage_count?: number; _title: string; _unit: string };
+        Returns: string;
       };
       force_delete_project: {
         Args: { _project_id: string };
@@ -610,6 +674,7 @@ export type Database = {
       recompute_stage: { Args: { _stage_id: string }; Returns: undefined };
       record_payment: {
         Args: {
+          _amount?: number;
           _mode: string;
           _notes: string;
           _paid_on: string;
@@ -618,6 +683,7 @@ export type Database = {
         };
         Returns: string;
       };
+      verify_work_progress: { Args: { _log_id: string; _value: boolean }; Returns: undefined };
       reject_stage: {
         Args: { _note: string; _stage_id: string };
         Returns: undefined;
@@ -635,7 +701,7 @@ export type Database = {
     };
     Enums: {
       amount_type: "fixed" | "percent";
-      app_role: "admin" | "project_manager" | "supervisor" | "accounts" | "ceo";
+      app_role: "admin" | "project_manager" | "supervisor" | "accounts" | "ceo" | "super_admin" | "head_operations" | "purchaser" | "accountant" | "design" | "site_supervisor";
       stage_status: "pending" | "eligible" | "approved" | "paid" | "rejected";
     };
     CompositeTypes: {

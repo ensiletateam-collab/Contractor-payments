@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Camera, Download, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Camera, CheckCircle2, Clock3, Download, Plus, Ruler, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/works/$workId")({
   head: () => ({ meta: [{ title: "Work details — Contractor payments" }] }),
@@ -337,10 +337,14 @@ function SupervisorProgress({
     onDone();
   }
   return (
-    <section className="mt-6 rounded-lg border border-border bg-card p-4 sm:p-5">
+    <section className="mt-6 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+      <div className="border-b border-border bg-secondary/30 p-4 sm:p-6">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="font-semibold">Site work progress</h2>
+          <div className="flex items-center gap-2 text-primary">
+            <div className="rounded-lg bg-primary/10 p-2"><Ruler className="h-4 w-4" /></div>
+            <h2 className="font-semibold">Site work progress</h2>
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">
             Enter completed quantity and remarks. Financial information is intentionally
             unavailable.
@@ -350,7 +354,18 @@ function SupervisorProgress({
           {work.work_progress_status.replaceAll("_", " ")}
         </span>
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[150px_150px_minmax(220px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
+      <div className="mt-5">
+        <div className="mb-2 flex items-center justify-between text-xs font-medium text-muted-foreground">
+          <span>Completion progress</span>
+          <span className="font-mono text-foreground">{percent}%</span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-border" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
+        </div>
+      </div>
+      </div>
+      <div className="p-4 sm:p-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[150px_150px_minmax(220px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
         <div>
           <Label>Date</Label>
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -389,7 +404,7 @@ function SupervisorProgress({
           Save update
         </Button>
       </div>
-      <div className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
+      <div className="mt-5 grid gap-3 border-t border-border pt-5 text-sm sm:grid-cols-3">
         <span>
           Total work: {work.quantity ?? "—"} {work.unit}
         </span>
@@ -401,6 +416,7 @@ function SupervisorProgress({
           {Math.max(0, Number(work.quantity ?? 0) - Number(logs[0]?.completed_quantity ?? 0))}{" "}
           {work.unit}
         </span>
+      </div>
       </div>
       <ProgressHistory logs={logs} names={names} canVerify={false} onDone={onDone} />
     </section>

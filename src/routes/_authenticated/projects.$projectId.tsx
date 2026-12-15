@@ -201,7 +201,7 @@ function ProjectPage() {
       >
         <Stat label="Contract value" value={inr(s.contract)} />
         <Stat label="Paid to date" value={inr(s.paid)} tone="success" />
-        <Stat label="Approved and eligible" value={inr(s.approved + s.eligible)} tone="warning" />
+        <Stat label="To pay now" value={inr(s.ready)} tone="warning" />
         <Stat label="Balance remaining" value={inr(s.balance)} />
       </section>}
 

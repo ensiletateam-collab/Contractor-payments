@@ -26,10 +26,10 @@ export function Stat({ label, value, tone, icon: Icon }: { label: string; value:
     <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-4 shadow-xs">
       <div className="min-w-0">
         <div className="text-sm text-muted-foreground">{label}</div>
-        <div className={cn("num mt-1.5 break-words text-xl font-semibold", tone && VALUE_TONE[tone])}>{value}</div>
+        <div className={cn("num mt-1.5 break-words text-lg font-semibold sm:text-xl", tone && VALUE_TONE[tone])}>{value}</div>
       </div>
       {Icon && (
-        <span className={cn("rounded-md p-2", tone ? ICON_TONE[tone] : "bg-primary/10 text-primary")}>
+        <span className={cn("hidden rounded-md p-2 sm:block", tone ? ICON_TONE[tone] : "bg-primary/10 text-primary")}>
           <Icon className="h-4 w-4" />
         </span>
       )}

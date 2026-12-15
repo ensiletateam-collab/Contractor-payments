@@ -5,7 +5,8 @@ import { Download, Filter, Search, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Stat } from "@/components/page-header";
 import { downloadCsv, useProfiles } from "@/lib/queries";
-import { fmtDate, inr } from "@/lib/format";
+import { fmtDate, inr, PAYMENT_MODES } from "@/lib/format";
+import { PaymentTypeBadge } from "@/components/payment-dialog";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
 import { Input } from "@/components/ui/input";
@@ -22,12 +23,7 @@ export const Route = createFileRoute("/_authenticated/payments")({
   component: Payments,
 });
 
-const paymentModes = [
-  { value: "bank_transfer", label: "Bank transfer" },
-  { value: "upi", label: "UPI" },
-  { value: "cheque", label: "Cheque" },
-  { value: "cash", label: "Cash" },
-];
+const paymentModes = Object.entries(PAYMENT_MODES).map(([value, label]) => ({ value, label }));
 
 function Payments() {
   const me = useMe();
@@ -57,6 +53,7 @@ function Payments() {
         p.contractor_name,
         p.work_title,
         p.mode,
+        p.payment_type === "advance" ? "advance" : "work payment",
         p.reference,
         recordedBy,
       ].filter(Boolean).join(" ").toLocaleLowerCase();
@@ -72,12 +69,13 @@ function Payments() {
   const average = filteredPays.length ? total / filteredPays.length : 0;
   const hasFilters = Boolean(search || mode !== "all" || dateFrom || dateTo);
   const exportCsv = () => downloadCsv("payment-history.csv", [
-    ["Date", "Project", "Contractor", "Work", "Stage", "Mode", "Reference", "Amount", "Recorded by"],
+    ["Date", "Project", "Contractor", "Work", "Type", "Mode", "Reference", "Amount", "Recorded by"],
     ...filteredPays.map((p) => [
       p.paid_on,
       p.project_name ?? "",
       p.contractor_name ?? "",
       p.work_title ?? "",
+      p.payment_type === "advance" ? "Advance" : "Work payment",
       paymentModes.find((item) => item.value === p.mode)?.label ?? p.mode,
       p.reference ?? "",
       Number(p.amount),
@@ -172,7 +170,7 @@ function Payments() {
               <>
                 <Wallet className="h-7 w-7 text-muted-foreground" />
                 <p className="font-medium">No payments have been recorded yet.</p>
-                <p className="text-sm text-muted-foreground">Payments will appear here after they are recorded against a stage.</p>
+                <p className="text-sm text-muted-foreground">Payments will appear here after they are recorded against a work.</p>
               </>
             ) : (
               <>
@@ -207,6 +205,7 @@ function Payments() {
                     </td>
                     <td className="px-4 py-4 align-top font-medium">{p.contractor_name ?? "—"}</td>
                     <td className="px-4 py-4 align-top">
+                      <div className="mb-1"><PaymentTypeBadge type={p.payment_type} /></div>
                       <div>{paymentModes.find((item) => item.value === p.mode)?.label ?? p.mode}</div>
                       {p.reference && <div className="mt-1 text-xs text-muted-foreground">Ref: {p.reference}</div>}
                     </td>

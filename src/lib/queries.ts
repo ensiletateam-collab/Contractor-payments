@@ -27,6 +27,12 @@ export type WorkFull = {
   work_categories: { name: string } | null;
   work_progress_status?: string;
   payment_status?: string;
+  reported_quantity?: number | null;
+  verified_quantity?: number;
+  earned_amount?: number;
+  paid_amount?: number;
+  advance_amount?: number;
+  last_paid_on?: string | null;
   stages: { id: string; seq: number; name: string; amount?: number | null; status: StageStatus }[];
 };
 
@@ -50,18 +56,28 @@ export function useWorksFull() {
   });
 }
 
+export type PayableWork = { contract_amount: number | null; earned_amount?: number; paid_amount?: number };
+
+/** Amounts for one work, from the totals the database calculates. */
+export function workAmounts(work: PayableWork) {
+  const contract = Number(work.contract_amount ?? 0);
+  const earned = Number(work.earned_amount ?? 0);
+  const paid = Number(work.paid_amount ?? 0);
+  const money = (value: number) => Math.round(Math.max(0, value) * 100) / 100;
+  return { contract, earned, paid, ready: money(earned - paid), openAdvance: money(paid - earned), balance: money(contract - paid) };
+}
+
 export function summarize(works: WorkFull[]) {
-  let contract = 0, paid = 0, approved = 0, eligible = 0;
-  for (const w of works) {
-    contract += Number(w.contract_amount);
-    for (const s of w.stages) {
-      const a = Number(s.amount);
-      if (s.status === "paid") paid += a;
-      else if (s.status === "approved") approved += a;
-      else if (s.status === "eligible") eligible += a;
+  const total = { contract: 0, earned: 0, paid: 0, ready: 0, openAdvance: 0, balance: 0, approved: 0, eligible: 0 };
+  for (const work of works) {
+    const amounts = workAmounts(work);
+    for (const key of Object.keys(amounts) as (keyof typeof amounts)[]) total[key] += amounts[key];
+    for (const stage of work.stages) {
+      if (stage.status === "approved") total.approved += Number(stage.amount);
+      else if (stage.status === "eligible") total.eligible += Number(stage.amount);
     }
   }
-  return { contract, paid, approved, eligible, balance: contract - paid };
+  return total;
 }
 
 export function groupBy<T>(arr: T[], key: (t: T) => string) {

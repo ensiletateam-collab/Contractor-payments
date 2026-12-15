@@ -191,6 +191,15 @@ export type Database = {
         };
         Relationships: [];
       };
+      activity_log: {
+        Row: {
+          id: string; created_at: string; actor_id: string | null; actor_name: string | null; actor_role: string | null;
+          entity: string; action: string; summary: string; project_name: string | null; work_id: string | null; details: Json;
+        };
+        Insert: { entity: string; action: string; summary: string };
+        Update: { summary?: string };
+        Relationships: [];
+      };
       payments: {
         Row: {
           amount: number;
@@ -203,7 +212,8 @@ export type Database = {
           paid_on: string;
           project_id: string;
           reference: string | null;
-          stage_id: string;
+          payment_type: string;
+          stage_id: string | null;
           work_id: string;
         };
         Insert: {
@@ -217,7 +227,7 @@ export type Database = {
           paid_on?: string;
           project_id: string;
           reference?: string | null;
-          stage_id: string;
+          stage_id: string | null;
           work_id: string;
         };
         Update: {
@@ -231,7 +241,7 @@ export type Database = {
           paid_on?: string;
           project_id?: string;
           reference?: string | null;
-          stage_id?: string;
+          stage_id?: string | null;
           work_id?: string;
         };
         Relationships: [
@@ -626,12 +636,13 @@ export type Database = {
           boq_item_key: string | null; boq_parent_item_key: string | null; boq_parent_title: string | null;
           boq_parent_quantity: number | null; boq_parent_unit: string | null; boq_active: boolean;
           work_progress_status: string; payment_status: string; project_name: string; contractor_name: string;
-          category_name: string | null; stages: Json;
+          category_name: string | null; stages: Json; reported_quantity: number | null; verified_quantity: number;
+          earned_amount: number; paid_amount: number; advance_amount: number; last_paid_on: string | null;
         }; Relationships: [];
       };
       work_stage_access_view: { Row: { id: string; work_id: string; seq: number; name: string; amount_type: string | null; amount_value: number | null; amount: number | null; status: string; created_at: string }; Relationships: [] };
       work_progress_access_view: { Row: { id: string; work_id: string; progress_date: string; progress_percent: number; completed_quantity: number | null; notes: string; photo_paths: string[]; created_by: string; created_at: string; verified: boolean; verified_by: string | null; verified_at: string | null }; Relationships: [] };
-      payments_access_view: { Row: { id: string; stage_id: string; work_id: string; contractor_id: string; project_id: string; amount: number; paid_on: string; mode: string; reference: string | null; notes: string | null; paid_by: string; created_at: string; project_name: string; work_title: string; contractor_name: string }; Relationships: [] };
+      payments_access_view: { Row: { id: string; payment_type: string; stage_id: string | null; work_id: string; contractor_id: string; project_id: string; amount: number; paid_on: string; mode: string; reference: string | null; notes: string | null; paid_by: string; created_at: string; project_name: string; work_title: string; contractor_name: string }; Relationships: [] };
       boq_imports_access_view: { Row: Database["public"]["Tables"]["boq_imports"]["Row"]; Relationships: [] };
       boq_import_drafts_access_view: { Row: Database["public"]["Tables"]["boq_import_drafts"]["Row"]; Relationships: [] };
     };
@@ -672,6 +683,14 @@ export type Database = {
       };
       is_member: { Args: { _user_id: string }; Returns: boolean };
       recompute_stage: { Args: { _stage_id: string }; Returns: undefined };
+      record_work_payment: {
+        Args: { _amount: number; _mode: string; _notes: string; _paid_on: string; _payment_type?: string; _reference: string; _work_id: string };
+        Returns: string;
+      };
+      add_activity: {
+        Args: { _action: string; _actor: string; _entity: string; _summary: string };
+        Returns: undefined;
+      };
       record_payment: {
         Args: {
           _amount?: number;

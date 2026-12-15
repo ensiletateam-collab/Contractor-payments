@@ -23,12 +23,13 @@ function Dashboard() {
     <div className="space-y-6">
       <PageHeader title="Dashboard" subtitle={me.canSeeFinancial ? "Contract value, approvals and payments across all projects" : "Work progress across your projects"} />
       {me.canSeeFinancial ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Stat label="Contract value" value={inr(t.contract)} icon={Briefcase} />
+          <Stat label="Earned from verified work" value={inr(t.earned)} tone="info" icon={Wallet} />
           <Stat label="Paid" value={inr(t.paid)} tone="success" icon={CircleDollarSign} />
-          <Stat label="Approved, to pay" value={inr(t.approved)} tone="info" icon={Wallet} />
+          <Stat label="To pay now" value={inr(t.ready)} tone="warning" icon={Clock3} />
           <Stat label="Waiting for approval" value={inr(t.eligible)} tone="warning" icon={ClipboardCheck} />
-          <Stat label="Balance" value={inr(t.balance)} icon={Scale} />
+          <Stat label="Pending balance" value={inr(t.balance)} icon={Scale} />
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -58,7 +59,7 @@ function Dashboard() {
               <thead className="bg-muted text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-5 py-3 font-medium">Project</th><th className="px-4 py-3 text-right font-medium">Works</th>
-                  {me.canSeeFinancial && <><th className="px-4 py-3 text-right font-medium">Contract</th><th className="px-4 py-3 text-right font-medium">Paid</th><th className="px-4 py-3 text-right font-medium">Pending</th><th className="px-4 py-3 text-right font-medium">Balance</th></>}
+                  {me.canSeeFinancial && <><th className="px-4 py-3 text-right font-medium">Contract</th><th className="px-4 py-3 text-right font-medium">Paid</th><th className="px-4 py-3 text-right font-medium">To pay now</th><th className="px-4 py-3 text-right font-medium">Balance</th></>}
                   <th className="w-52 px-5 py-3 font-medium">{me.canSeeFinancial ? "Payment progress" : "Works completed"}</th>
                 </tr>
               </thead>
@@ -73,7 +74,7 @@ function Dashboard() {
                         <Link to="/projects/$projectId" params={{ projectId: pid }} className="hover:text-primary hover:underline">{name}</Link>
                       </td>
                       <td className="num px-4 py-3.5 text-right">{ws.length}</td>
-                      {me.canSeeFinancial && <><td className="num px-4 py-3.5 text-right">{inr(s.contract)}</td><td className="num px-4 py-3.5 text-right text-success">{inr(s.paid)}</td><td className="num px-4 py-3.5 text-right">{inr(s.approved + s.eligible)}</td><td className="num px-4 py-3.5 text-right">{inr(s.balance)}</td></>}
+                      {me.canSeeFinancial && <><td className="num px-4 py-3.5 text-right">{inr(s.contract)}</td><td className="num px-4 py-3.5 text-right text-success">{inr(s.paid)}</td><td className="num px-4 py-3.5 text-right">{inr(s.ready)}</td><td className="num px-4 py-3.5 text-right">{inr(s.balance)}</td></>}
                       <td className="px-5 py-3.5"><ProgressBar label={`${name} progress`} tone={me.canSeeFinancial ? "success" : "primary"} value={me.canSeeFinancial ? (s.contract ? (s.paid / s.contract) * 100 : 0) : (done / ws.length) * 100} /></td>
                     </tr>
                   );

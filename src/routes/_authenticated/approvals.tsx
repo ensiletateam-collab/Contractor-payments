@@ -12,7 +12,7 @@ import { errMsg, inr } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { PayDialog } from "./works.$workId";
+import { PaymentDialog } from "@/components/payment-dialog";
 
 export const Route = createFileRoute("/_authenticated/approvals")({
   head: () => ({ meta: [{ title: "Approvals & payments — Contractor payments" }] }),
@@ -60,7 +60,7 @@ function Approvals() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Approvals & pay"
+        title="Approvals"
         subtitle="Move verified work through approval and payment with a clear view of each action queue."
       />
 
@@ -128,7 +128,7 @@ function Approvals() {
             emptyDescription={search ? "Try another search term." : "Approved stages will appear here when they are ready to pay."}
             canAct={me.canPay}
             actionLabel="Record payment"
-            onPay={(row) => <PayDialog stageId={row.stage.id} amount={Number(row.stage.amount)} onDone={() => qc.invalidateQueries()} />}
+            onPay={(row) => <PaymentDialog work={row.work} onDone={() => void qc.invalidateQueries()} />}
           />
         </div>
       )}

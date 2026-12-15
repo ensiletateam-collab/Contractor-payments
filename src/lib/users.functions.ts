@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
-import { ASSIGNABLE_ROLES, ROLE_GROUPS } from "@/lib/format";
+import { ASSIGNABLE_ROLES, ROLE_GROUPS, ROLE_LABELS } from "@/lib/format";
 
 const inviteUserSchema = z.object({
   fullName: z.string().trim().min(1, "Name is required").max(120),
@@ -42,6 +42,17 @@ async function requireAdmin(context: { supabase: AppSupabaseClient; userId: stri
   });
   if (error) throw new Error("Could not verify administrator permissions.");
   if (!data) throw new Error("Only Admins can manage users.");
+}
+
+/** Record a user-management action for the Activity page. Never blocks the action itself. */
+async function logUserActivity(supabaseAdmin: AppSupabaseClient, actorId: string, action: string, summary: string) {
+  const { error } = await supabaseAdmin.rpc("add_activity", { _actor: actorId, _entity: "user", _action: action, _summary: summary });
+  if (error) console.error("Could not record user activity:", error.message);
+}
+
+async function accountName(supabaseAdmin: AppSupabaseClient, userId: string) {
+  const { data } = await supabaseAdmin.from("profiles").select("full_name,email").eq("id", userId).maybeSingle();
+  return data?.full_name || data?.email || "a user";
 }
 
 async function getAdminAccounts(supabaseAdmin: AppSupabaseClient) {
@@ -141,6 +152,7 @@ export const createEmployee = createServerFn({ method: "POST" })
       if (cleanupError) console.error("Could not clean up an employee account without a role:", cleanupError);
       throw new Error(`The employee account was not completed because its role could not be assigned: ${roleError.message}`);
     }
+    await logUserActivity(supabaseAdmin, context.userId, "created", `Created account for ${data.fullName} (${ROLE_LABELS[data.role]})`);
     return { id: created.user.id, email, role: data.role };
   });
 
@@ -164,6 +176,7 @@ export const updateEmployee = createServerFn({ method: "POST" })
       .update({ full_name: data.fullName, email })
       .eq("id", data.userId);
     if (profileError) throw new Error(`The sign-in was updated, but the profile was not: ${profileError.message}`);
+    await logUserActivity(supabaseAdmin, context.userId, "updated", `Edited sign-in details of ${data.fullName}${data.password ? " and set a new password" : ""}`);
     return { userId: data.userId, email };
   });
 
@@ -191,6 +204,8 @@ export const setEmployeeRole = createServerFn({ method: "POST" })
         .in("role", ROLE_GROUPS[data.role]);
       if (error) throw new Error(error.message);
     }
+    const name = await accountName(supabaseAdmin, data.userId);
+    await logUserActivity(supabaseAdmin, context.userId, "updated", `${data.enabled ? "Gave" : "Removed"} the ${ROLE_LABELS[data.role]} role ${data.enabled ? "to" : "from"} ${name}`);
     return { userId: data.userId };
   });
 
@@ -220,6 +235,7 @@ export const setEmployeeActive = createServerFn({ method: "POST" })
         throw new Error(`The account could not be deactivated: ${authError.message}`);
       }
     }
+    await logUserActivity(supabaseAdmin, context.userId, "updated", `${data.active ? "Activated" : "Deactivated"} the account of ${await accountName(supabaseAdmin, data.userId)}`);
     return { userId: data.userId, active: data.active };
   });
 
@@ -232,7 +248,9 @@ export const deleteEmployee = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await protectLastAdmin(supabaseAdmin, data.userId);
+    const name = await accountName(supabaseAdmin, data.userId);
     const { error } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
     if (error) throw new Error(error.message);
+    await logUserActivity(supabaseAdmin, context.userId, "deleted", `Deleted the account of ${name}`);
     return { userId: data.userId };
   });

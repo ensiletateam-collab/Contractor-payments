@@ -5,8 +5,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Panel, ProgressBar, Stat, Empty, WorkStatusBadge } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { useMe } from "@/hooks/use-me";
-import { useProfiles } from "@/lib/queries";
-import { ACTION_LABELS, errMsg, fmtDate, fmtDateTime, inr, type StageStatus } from "@/lib/format";
+import { useProfiles, workAmounts } from "@/lib/queries";
+import { PaymentDialog, PaymentTypeBadge } from "@/components/payment-dialog";
+import { ACTION_LABELS, errMsg, fmtDate, fmtDateTime, inr, inrExact, localToday, PAYMENT_MODES, type StageStatus } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -20,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Briefcase, Camera, CircleDollarSign, Clock3, Download, Plus, Ruler, Trash2, Wallet } from "lucide-react";
+import { Briefcase, Camera, CircleDollarSign, Clock3, Download, Plus, Ruler, Scale, Trash2, Wallet } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/works/$workId")({
   head: () => ({ meta: [{ title: "Work details — Contractor payments" }] }),
@@ -62,6 +63,10 @@ type Work = {
   po_document_path: string | null;
   work_progress_status: string;
   payment_status: string;
+  verified_quantity?: number;
+  earned_amount?: number;
+  paid_amount?: number;
+  advance_amount?: number;
   boq_parent_title: string | null;
   boq_active: boolean;
   project_name: string;
@@ -140,13 +145,10 @@ function WorkPage() {
       </div>
     );
   const stages = [...work.stages].sort((a, b) => a.seq - b.seq);
-  const verifiedLatest = progressLogs.find((log) => log.verified);
-  const rate = Number(work.po_rate ?? 0);
-  const earned = Math.round(Number(verifiedLatest?.completed_quantity ?? 0) * rate * 100) / 100;
-  const paid = payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
-  const ready = Math.max(0, earned - paid);
+  const verifiedQuantity = Number(work.verified_quantity ?? 0);
+  const amounts = workAmounts(work);
+  const rate = Number(work.quantity) > 0 ? amounts.contract / Number(work.quantity) : 0;
   const refresh = () => void qc.invalidateQueries();
-  const firstPayableStage = stages.find((stage) => stage.amount != null)?.id;
   return (
     <div>
       <div className="mb-2 text-sm text-muted-foreground">
@@ -187,22 +189,27 @@ function WorkPage() {
         <SupervisorProgress work={work} logs={progressLogs} names={names} onDone={refresh} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <Stat label="Total PO" value={inr(work.contract_amount)} icon={Briefcase} />
             <Stat
               label="Verified completed"
-              value={`${verifiedLatest?.completed_quantity ?? 0} ${work.unit ?? ""}`}
+              value={`${verifiedQuantity} ${work.unit ?? ""}`}
               tone="info"
               icon={Ruler}
             />
-            <Stat label="Earned" value={inr(earned)} icon={Wallet} />
-            <Stat label="Paid" value={inr(paid)} tone="success" icon={CircleDollarSign} />
-            <Stat label="Ready to pay" value={inr(ready)} tone="warning" icon={Clock3} />
+            <Stat label="Earned" value={inr(amounts.earned)} icon={Wallet} />
+            <Stat label="Paid" value={inr(amounts.paid)} tone="success" icon={CircleDollarSign} />
+            <Stat label="To pay now" value={inr(amounts.ready)} tone="warning" icon={Clock3} />
+            <Stat label="Pending balance" value={inr(amounts.balance)} icon={Scale} />
           </div>
           <Panel
             className="mt-6"
             title="Purchase order and verified progress"
-            description={`Rate ${inr(rate)} per ${work.unit ?? "unit"}`}
+            description={
+              rate > 0
+                ? `${verifiedQuantity} ${work.unit ?? "units"} verified × ${inrExact(rate)} = ${inrExact(amounts.earned)} earned`
+                : "Earned amount follows the verified completion percentage"
+            }
             actions={<PoLink path={work.po_document_path} />}
           >
             <div className="space-y-4 p-4 sm:p-5">
@@ -212,11 +219,11 @@ function WorkPage() {
               </div>
               <ProgressBar
                 label="Verified completion"
-                value={percentOf(verifiedLatest?.completed_quantity, work.quantity)}
+                value={percentOf(amounts.earned, amounts.contract)}
               />
               <QuantitySummary
                 work={work}
-                completed={Number(verifiedLatest?.completed_quantity ?? 0)}
+                completed={verifiedQuantity}
                 completedLabel="Verified completed"
               />
             </div>
@@ -229,6 +236,37 @@ function WorkPage() {
               canVerify={me.canApprove || me.isAccountant}
               onDone={refresh}
             />
+          </Panel>
+          <Panel
+            className="mt-6"
+            title="Payments"
+            description={
+              Number(work.advance_amount) > 0
+                ? `Includes ${inr(work.advance_amount)} paid as advance`
+                : undefined
+            }
+            actions={me.canPay && <PaymentDialog work={work} onDone={refresh} />}
+          >
+            {payments.length === 0 ? (
+              <p className="p-8 text-center text-sm text-muted-foreground">No payments recorded yet.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {payments.map((payment) => (
+                  <li key={payment.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 text-sm sm:px-5">
+                    <div className="min-w-0">
+                      <p className="num font-medium">{inrExact(payment.amount)}</p>
+                      <p className="mt-0.5 break-words text-xs text-muted-foreground">
+                        {fmtDate(payment.paid_on)} · {PAYMENT_MODES[payment.mode] ?? payment.mode}
+                        {payment.reference ? ` · ${payment.reference}` : ""} ·{" "}
+                        {names?.get(payment.paid_by) ?? "Accountant"}
+                      </p>
+                      {payment.notes && <p className="mt-1 break-words">{payment.notes}</p>}
+                    </div>
+                    <PaymentTypeBadge type={payment.payment_type} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
           {stages.length > 0 && (
             <div className="mt-8 space-y-4">
@@ -243,33 +281,6 @@ function WorkPage() {
               ))}
             </div>
           )}
-          <section className="mt-8 rounded-lg border border-border bg-card p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-semibold">Payment history</h2>
-              {firstPayableStage && ready > 0 && (
-                <PayDialog stageId={firstPayableStage} amount={ready} onDone={refresh} />
-              )}
-            </div>
-            {payments.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">No payments recorded yet.</p>
-            ) : (
-              <div className="mt-3 divide-y divide-border">
-                {payments.map((payment) => (
-                  <div key={payment.id} className="flex flex-wrap gap-3 py-2 text-sm">
-                    <span>{fmtDate(payment.paid_on)}</span>
-                    <span className="font-medium">{inr(payment.amount)}</span>
-                    <span className="text-muted-foreground">
-                      {PAYMENT_MODES[payment.mode] ?? payment.mode}
-                      {payment.reference ? ` · ${payment.reference}` : ""}
-                    </span>
-                    <span className="ml-auto text-xs text-muted-foreground">
-                      {names?.get(payment.paid_by) ?? "Accountant"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
         </>
       )}
       {me.canSeeFinancial && (
@@ -282,21 +293,8 @@ function WorkPage() {
   );
 }
 
-const PAYMENT_MODES: Record<string, string> = {
-  bank_transfer: "Bank transfer",
-  upi: "UPI",
-  cheque: "Cheque",
-  cash: "Cash",
-};
-
 const percentOf = (completed: unknown, total: unknown) =>
   Number(total) > 0 ? Math.min(100, Math.round((Number(completed ?? 0) / Number(total)) * 10000) / 100) : 0;
-
-/** Today in the user's own time zone; toISOString alone would give the UTC date. */
-function localToday() {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
 
 function QuantitySummary({ work, completed, completedLabel }: { work: Work; completed: number; completedLabel: string }) {
   const total = Number(work.quantity ?? 0);
@@ -489,6 +487,7 @@ function ProgressHistory({
             <p className="mt-1 text-xs text-muted-foreground">
               {fmtDate(log.progress_date)} · {names?.get(log.created_by) ?? "Site team"}
             </p>
+            {log.photo_paths?.length > 0 && <ProgressPhotos paths={log.photo_paths} />}
           </div>
           {log.verified ? (
             <WorkStatusBadge status="verified" />
@@ -516,6 +515,27 @@ function ProgressHistory({
         </li>
       ))}
     </ul>
+  );
+}
+
+function ProgressPhotos({ paths }: { paths: string[] }) {
+  const { data: urls = [] } = useQuery({
+    queryKey: ["progress-photos", paths],
+    staleTime: 30 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from("contractor-po-documents").createSignedUrls(paths, 3600);
+      if (error) throw error;
+      return data.flatMap((item) => (item.signedUrl ? [item.signedUrl] : []));
+    },
+  });
+  return (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {urls.map((url, index) => (
+        <a key={url} href={url} target="_blank" rel="noreferrer">
+          <img src={url} alt={`Site photo ${index + 1}`} loading="lazy" className="h-16 w-16 rounded-md border border-border object-cover" />
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -646,9 +666,6 @@ function StageCard({
           >
             Approve
           </Button>
-        )}
-        {s.status === "approved" && me.canPay && (
-          <PayDialog stageId={s.id} amount={Number(s.amount ?? 0)} onDone={onChange} />
         )}
         {me.canManage && !frozen && (
           <>
@@ -794,96 +811,6 @@ function StageDialog({
           </div>
           <p className="text-sm text-muted-foreground">Calculated amount: {inr(computed)}</p>
           <Button type="submit">Save stage</Button>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function PayDialog({
-  stageId,
-  amount,
-  onDone,
-}: {
-  stageId: string;
-  amount: number;
-  onDone: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(String(amount));
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const { error } = await supabase.rpc("record_payment", {
-      _stage_id: stageId,
-      _paid_on: String(f.get("paid_on")),
-      _mode: String(f.get("mode")),
-      _reference: String(f.get("reference") || ""),
-      _notes: String(f.get("notes") || ""),
-      _amount: Number(value),
-    });
-    if (error) {
-      toast.error(errMsg(error));
-      return;
-    }
-    toast.success("Payment recorded");
-    setOpen(false);
-    onDone();
-  }
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm">Record payment</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Record partial payment</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={submit} className="grid gap-3">
-          <div>
-            <Label>Amount (₹)</Label>
-            <Input
-              type="number"
-              min="0.01"
-              max={amount}
-              step="0.01"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              required
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Paid on</Label>
-              <Input
-                type="date"
-                name="paid_on"
-                defaultValue={new Date().toISOString().slice(0, 10)}
-                required
-              />
-            </div>
-            <div>
-              <Label>Mode</Label>
-              <select
-                name="mode"
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-              >
-                <option value="bank_transfer">Bank transfer</option>
-                <option value="upi">UPI</option>
-                <option value="cheque">Cheque</option>
-                <option value="cash">Cash</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <Label>Reference</Label>
-            <Input name="reference" />
-          </div>
-          <div>
-            <Label>Notes</Label>
-            <Textarea name="notes" />
-          </div>
-          <Button type="submit">Confirm payment</Button>
         </form>
       </DialogContent>
     </Dialog>

@@ -3,6 +3,23 @@ export const inr = (n: number | string | null | undefined) =>
     Number(n ?? 0),
   );
 
+/** Rupees with paise, for entering and checking payments. */
+export const inrExact = (n: number) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(n);
+
+/** Today in the user's own time zone; toISOString alone would give the UTC date. */
+export function localToday() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+export const PAYMENT_MODES: Record<string, string> = {
+  bank_transfer: "Bank transfer",
+  upi: "UPI",
+  cheque: "Cheque",
+  cash: "Cash",
+};
+
 export const fmtDate = (d: string | null | undefined) =>
   d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 

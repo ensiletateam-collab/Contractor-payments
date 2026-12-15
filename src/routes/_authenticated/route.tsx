@@ -10,11 +10,13 @@ import {
   Building2,
   ClipboardCheck,
   HardHat,
+  History,
   LayoutDashboard,
   LogOut,
   Receipt,
   Settings2,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -41,7 +43,8 @@ const NAV: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Payments",
     items: [
-      { to: "/approvals", label: "Approvals & pay", icon: ClipboardCheck, financial: true },
+      { to: "/accounts", label: "Work payments", icon: Wallet, financial: true },
+      { to: "/approvals", label: "Approvals", icon: ClipboardCheck, financial: true },
       { to: "/payments", label: "Payment history", icon: Receipt, financial: true },
       { to: "/reports", label: "Reports", icon: BarChart3, financial: true },
     ],
@@ -50,6 +53,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     heading: "Administration",
     items: [
       { to: "/setup", label: "Work categories", icon: Settings2, financial: true },
+      { to: "/activity", label: "Activity", icon: History, admin: true },
       { to: "/users", label: "Users & roles", icon: Users, admin: true },
     ],
   },

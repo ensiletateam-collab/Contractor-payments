@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Stat, Empty } from "@/components/page-header";
 import { useWorksFull, summarize } from "@/lib/queries";
-import { fmtDate, inr } from "@/lib/format";
+import { fmtDate, inr, PAYMENT_MODES } from "@/lib/format";
 import { useMe } from "@/hooks/use-me";
 
 export const Route = createFileRoute("/_authenticated/contractors/$contractorId")({
@@ -30,7 +30,7 @@ function Ledger() {
       <PageHeader title={c.name} subtitle={[c.trade, c.phone, c.gstin && `GSTIN ${c.gstin}`, `PAN checked: ${c.pan_verified == null ? "Not recorded" : c.pan_verified ? "Yes" : "No"}`].filter(Boolean).join(" · ")} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Total contract" value={inr(s.contract)} /><Stat label="Paid" value={inr(s.paid)} tone="success" />
-        <Stat label="Approved, unpaid" value={inr(s.approved)} tone="info" /><Stat label="Balance" value={inr(s.balance)} />
+        <Stat label="To pay now" value={inr(s.ready)} tone="warning" /><Stat label="Balance" value={inr(s.balance)} />
       </div>
       <h2 className="mb-3 mt-8 text-lg font-semibold">Works</h2>
       <div className="space-y-1">
@@ -44,13 +44,13 @@ function Ledger() {
       {pays.length === 0 ? <Empty>No payments yet.</Empty> : (
         <div className="overflow-x-auto rounded-md border border-border bg-card">
           <table className="w-full text-sm">
-            <thead className="bg-muted text-left text-xs text-muted-foreground"><tr><th className="p-3">Date</th><th className="p-3">Project / work / stage</th><th className="p-3">Mode / ref</th><th className="p-3 text-right">Amount</th><th className="p-3 text-right">Cumulative</th></tr></thead>
+            <thead className="bg-muted text-left text-xs text-muted-foreground"><tr><th className="p-3">Date</th><th className="p-3">Project / work</th><th className="p-3">Mode / ref</th><th className="p-3 text-right">Amount</th><th className="p-3 text-right">Cumulative</th></tr></thead>
             <tbody>
               {pays.map((p) => { running += Number(p.amount); return (
                 <tr key={p.id} className="border-t border-border">
                   <td className="num p-3">{fmtDate(p.paid_on)}</td>
                   <td className="p-3">{p.project_name} / {p.work_title}</td>
-                  <td className="p-3 capitalize">{p.mode.replace("_", " ")} {p.reference && `· ${p.reference}`}</td>
+                  <td className="p-3">{p.payment_type === "advance" ? "Advance · " : ""}{PAYMENT_MODES[p.mode] ?? p.mode} {p.reference && `· ${p.reference}`}</td>
                   <td className="num p-3 text-right">{inr(p.amount)}</td><td className="num p-3 text-right">{inr(running)}</td>
                 </tr>); })}
             </tbody>

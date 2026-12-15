@@ -1,4 +1,4 @@
-﻿import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -296,7 +296,7 @@ function ProjectPage() {
                         {isBreakup && (
                           <div className="rounded-md border border-border bg-muted/30 px-4 py-3">
                             <div className="flex flex-wrap justify-between gap-2">
-                              <div className="min-w-0"><p className="text-xs uppercase tracking-wide text-muted-foreground">Parent BOQ item</p><h4 className="whitespace-pre-wrap break-words font-medium">{parentTitle}</h4>{parentQuantity != null && <p className="mt-1 text-xs text-muted-foreground">Quantity: {parentQuantity} {parentUnit ?? ""}</p>}<p className="mt-1 text-xs text-muted-foreground">Sub-item contractors: {assignedContractors.join(", ") || "Not assigned"}</p><p className="mt-1 text-xs text-muted-foreground">Combined work progress: {combinedWorkProgress == null ? "Not reported" : `${combinedWorkProgress}%`}</p></div>
+                              <div className="min-w-0"><p className="text-xs text-muted-foreground">Parent BOQ item</p><h4 className="whitespace-pre-wrap break-words font-medium">{parentTitle}</h4>{parentQuantity != null && <p className="mt-1 text-xs text-muted-foreground">Quantity: {parentQuantity} {parentUnit ?? ""}</p>}<p className="mt-1 text-xs text-muted-foreground">Sub-item contractors: {assignedContractors.join(", ") || "Not assigned"}</p><p className="mt-1 text-xs text-muted-foreground">Combined work progress: {combinedWorkProgress == null ? "Not reported" : `${combinedWorkProgress}%`}</p></div>
                               <p className="num font-semibold">{groupAmount > 0 ? inr(groupAmount) : "Unpriced"}</p>
                             </div>
                           </div>
@@ -333,7 +333,7 @@ function ProjectAssignments({ projectId }: { projectId: string }) {
   const { data: people = [] } = useQuery({ queryKey: ["site-supervisors"], queryFn: async () => { const [{ data: profiles }, { data: roles }] = await Promise.all([supabase.from("profiles").select("id,full_name,email").order("full_name"), supabase.from("user_roles").select("user_id,role")]); const ids = new Set((roles ?? []).filter((role) => role.role === "supervisor" || role.role === "site_supervisor").map((role) => role.user_id)); return (profiles ?? []).filter((profile) => ids.has(profile.id)); } });
   const { data: assigned = [] } = useQuery({ queryKey: ["project-assignments", projectId], queryFn: async () => { const { data, error } = await supabase.from("project_assignments").select("user_id").eq("project_id", projectId); if (error) throw error; return data ?? []; } });
   useEffect(() => { if (open) setSelected(assigned.map((row) => row.user_id)); }, [open, assigned]);
-  async function save() { const current = new Set(assigned.map((row) => row.user_id)); const next = new Set(selected); const removed = [...current].filter((id) => !next.has(id)); const added = [...next].filter((id) => !current.has(id)); if (removed.length) await supabase.from("project_assignments").delete().eq("project_id", projectId).in("user_id", removed); if (added.length) { const { error } = await supabase.from("project_assignments").insert(added.map((user_id) => ({ project_id: projectId, user_id }))); if (error) { toast.error(errMsg(error)); return; } } toast.success("Site supervisor assignments updated"); setOpen(false); qc.invalidateQueries(); }
+  async function save() { const current = new Set(assigned.map((row) => row.user_id)); const next = new Set(selected); const removed = [...current].filter((id) => !next.has(id)); const added = [...next].filter((id) => !current.has(id)); if (removed.length) { const { error } = await supabase.from("project_assignments").delete().eq("project_id", projectId).in("user_id", removed); if (error) { toast.error(errMsg(error)); return; } } if (added.length) { const { error } = await supabase.from("project_assignments").insert(added.map((user_id) => ({ project_id: projectId, user_id }))); if (error) { toast.error(errMsg(error)); return; } } toast.success("Site supervisor assignments updated"); setOpen(false); qc.invalidateQueries(); }
   return <Dialog open={open} onOpenChange={setOpen}><DialogTrigger asChild><Button variant="outline"><Users className="mr-1 h-4 w-4" />Assign site team</Button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Assign site supervisors</DialogTitle></DialogHeader><div className="space-y-2">{people.length ? people.map((person) => <label key={person.id} className="flex items-center gap-3 rounded-md border border-border p-3 text-sm"><Checkbox checked={selected.includes(person.id)} onCheckedChange={(value) => setSelected((current) => value ? [...new Set([...current, person.id])] : current.filter((id) => id !== person.id))} /><span>{person.full_name || person.email || "Site supervisor"}</span></label>) : <p className="text-sm text-muted-foreground">Create a Site Supervisor account first.</p>}</div><Button onClick={() => void save()}>Save assignments</Button></DialogContent></Dialog>;
 }
 
@@ -409,9 +409,9 @@ function DeleteProjectButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="destructive">
+        <Button variant="outline" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
           <Trash2 className="mr-1 h-4 w-4" />
-          Force delete project
+          Delete project
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
@@ -431,7 +431,7 @@ function DeleteProjectButton({
             }}
             disabled={deleting}
           >
-            {deleting ? "Deleting…" : "Force delete project"}
+            {deleting ? "Deleting…" : "Delete project"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

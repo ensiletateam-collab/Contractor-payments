@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ArrowUpRight, FolderKanban, MapPin, Search, X } from "lucide-react";
-import { PageHeader } from "@/components/page-header";
+import { Activity, ArrowUpRight, Briefcase, CircleDollarSign, FolderKanban, MapPin, Search, X } from "lucide-react";
+import { PageHeader, Stat } from "@/components/page-header";
 import { useProjects, useWorksFull, summarize } from "@/lib/queries";
 import { useMe } from "@/hooks/use-me";
 import { fmtDate, inr } from "@/lib/format";
@@ -83,26 +83,11 @@ function Projects() {
         actions={me.canManageProjects && <ProjectDialog />}
       />
 
-      <section
-        aria-label="Project portfolio summary"
-        className="grid grid-cols-2 border-y border-border py-3 sm:grid-cols-4"
-      >
-        <div className="border-r border-border px-3 py-1">
-          <p className="text-xs text-muted-foreground">Total projects</p>
-          <p className="num mt-1 text-lg font-semibold">{projects.length.toLocaleString()}</p>
-        </div>
-        <div className="px-3 py-1 sm:border-r sm:border-border">
-          <p className="text-xs text-muted-foreground">Active projects</p>
-          <p className="num mt-1 text-lg font-semibold text-info">{activeCount.toLocaleString()}</p>
-        </div>
-        {me.canSeeFinancial && <div className="border-r border-border px-3 py-1">
-          <p className="text-xs text-muted-foreground">Contract value</p>
-          <p className="num mt-1 text-lg font-semibold">{inr(portfolio.contract)}</p>
-        </div>}
-        {me.canSeeFinancial && <div className="px-3 py-1">
-          <p className="text-xs text-muted-foreground">Paid to date</p>
-          <p className="num mt-1 text-lg font-semibold text-success">{inr(portfolio.paid)}</p>
-        </div>}
+      <section aria-label="Project portfolio summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Total projects" value={projects.length} icon={FolderKanban} />
+        <Stat label="Active projects" value={activeCount} tone="info" icon={Activity} />
+        {me.canSeeFinancial && <Stat label="Contract value" value={inr(portfolio.contract)} icon={Briefcase} />}
+        {me.canSeeFinancial && <Stat label="Paid to date" value={inr(portfolio.paid)} tone="success" icon={CircleDollarSign} />}
       </section>
 
       <section aria-label="Project directory">
@@ -170,15 +155,15 @@ function Projects() {
       </section>
 
       {projectsLoading || worksLoading ? (
-        <div className="border-y border-border px-4 py-12 text-center text-sm text-muted-foreground">
+        <div className="rounded-lg border border-border bg-card px-4 py-12 text-center text-sm text-muted-foreground">
           Loading projects…
         </div>
       ) : projectsError ? (
-        <div className="border-y border-destructive/30 px-4 py-8 text-sm text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-card px-4 py-8 text-sm text-destructive">
           Projects could not be loaded. Please refresh and try again.
         </div>
       ) : projectRows.length === 0 ? (
-        <div className="border-y border-border px-4 py-12 text-center">
+        <div className="rounded-lg border border-border bg-card px-4 py-12 text-center">
           {projects.length === 0 ? (
             <FolderKanban className="mx-auto h-8 w-8 text-muted-foreground" />
           ) : (
@@ -199,7 +184,7 @@ function Projects() {
           )}
         </div>
       ) : (
-        <div className="overflow-x-auto border-y border-border bg-card">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-xs">
           <Table className="min-w-[900px]">
             <TableHeader className="bg-muted/40">
               <TableRow>

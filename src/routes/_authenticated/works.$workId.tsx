@@ -2,11 +2,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader, Stat, Empty } from "@/components/page-header";
+import { PageHeader, Panel, ProgressBar, Stat, Empty, WorkStatusBadge } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { useMe } from "@/hooks/use-me";
 import { useProfiles } from "@/lib/queries";
-import { ACTION_LABELS, errMsg, fmtDateTime, inr, type StageStatus } from "@/lib/format";
+import { ACTION_LABELS, errMsg, fmtDate, fmtDateTime, inr, type StageStatus } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { ArrowLeft, Camera, CheckCircle2, Clock3, Download, Plus, Ruler, Trash2 } from "lucide-react";
+import { Briefcase, Camera, CircleDollarSign, Clock3, Download, Plus, Ruler, Trash2, Wallet } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/works/$workId")({
   head: () => ({ meta: [{ title: "Work details — Contractor payments" }] }),
@@ -75,7 +75,7 @@ function WorkPage() {
   const me = useMe();
   const qc = useQueryClient();
   const { data: names } = useProfiles();
-  const { data: work, isLoading } = useQuery({
+  const { data: work, error: workError } = useQuery({
     queryKey: ["work", workId, me.canSeeFinancial],
     enabled: !me.isLoading && Boolean(me.data),
     queryFn: async () => {
@@ -131,7 +131,9 @@ function WorkPage() {
       return data ?? [];
     },
   });
-  if (isLoading || !work)
+  if (workError && !work)
+    return <Empty>This work could not be loaded: {errMsg(workError)}</Empty>;
+  if (!work)
     return (
       <div className="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-foreground">
         Loading work…
@@ -186,54 +188,48 @@ function WorkPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Stat label="Total PO" value={inr(work.contract_amount)} />
+            <Stat label="Total PO" value={inr(work.contract_amount)} icon={Briefcase} />
             <Stat
               label="Verified completed"
               value={`${verifiedLatest?.completed_quantity ?? 0} ${work.unit ?? ""}`}
               tone="info"
+              icon={Ruler}
             />
-            <Stat label="Earned amount" value={inr(earned)} />
-            <Stat label="Amount ready to pay" value={inr(ready)} tone="success" />
-            <Stat label="Pending payment" value={inr(Math.max(0, earned - paid))} tone="warning" />
+            <Stat label="Earned" value={inr(earned)} icon={Wallet} />
+            <Stat label="Paid" value={inr(paid)} tone="success" icon={CircleDollarSign} />
+            <Stat label="Ready to pay" value={inr(ready)} tone="warning" icon={Clock3} />
           </div>
-          <section className="mt-6 rounded-lg border border-border bg-card p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-semibold">PO and verified progress</h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Rate: {inr(rate)} / {work.unit ?? "unit"} · Work status:{" "}
-                  {work.work_progress_status.replaceAll("_", " ")} · Payment status:{" "}
-                  {work.payment_status.replaceAll("_", " ")}
-                </p>
+          <Panel
+            className="mt-6"
+            title="Purchase order and verified progress"
+            description={`Rate ${inr(rate)} per ${work.unit ?? "unit"}`}
+            actions={<PoLink path={work.po_document_path} />}
+          >
+            <div className="space-y-4 p-4 sm:p-5">
+              <div className="flex flex-wrap gap-2">
+                <WorkStatusBadge status={work.work_progress_status} />
+                <WorkStatusBadge status={work.payment_status} />
               </div>
-              <PoLink path={work.po_document_path} />
+              <ProgressBar
+                label="Verified completion"
+                value={percentOf(verifiedLatest?.completed_quantity, work.quantity)}
+              />
+              <QuantitySummary
+                work={work}
+                completed={Number(verifiedLatest?.completed_quantity ?? 0)}
+                completedLabel="Verified completed"
+              />
             </div>
-            <div className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
-              <span>
-                Total work: {work.quantity ?? "—"} {work.unit}
-              </span>
-              <span>
-                Verified completed: {verifiedLatest?.completed_quantity ?? 0} {work.unit}
-              </span>
-              <span>
-                Remaining:{" "}
-                {Math.max(
-                  0,
-                  Number(work.quantity ?? 0) - Number(verifiedLatest?.completed_quantity ?? 0),
-                )}{" "}
-                {work.unit}
-              </span>
-            </div>
-          </section>
-          <section className="mt-6 rounded-lg border border-border bg-card p-4 sm:p-5">
-            <h2 className="font-semibold">Site progress updates</h2>
+          </Panel>
+          <Panel className="mt-6" title="Site progress updates">
             <ProgressHistory
+              unit={work.unit}
               logs={progressLogs}
               names={names}
               canVerify={me.canApprove || me.isAccountant}
               onDone={refresh}
             />
-          </section>
+          </Panel>
           {stages.length > 0 && (
             <div className="mt-8 space-y-4">
               {stages.map((stage) => (
@@ -260,10 +256,10 @@ function WorkPage() {
               <div className="mt-3 divide-y divide-border">
                 {payments.map((payment) => (
                   <div key={payment.id} className="flex flex-wrap gap-3 py-2 text-sm">
-                    <span>{payment.paid_on}</span>
+                    <span>{fmtDate(payment.paid_on)}</span>
                     <span className="font-medium">{inr(payment.amount)}</span>
                     <span className="text-muted-foreground">
-                      {payment.mode}
+                      {PAYMENT_MODES[payment.mode] ?? payment.mode}
                       {payment.reference ? ` · ${payment.reference}` : ""}
                     </span>
                     <span className="ml-auto text-xs text-muted-foreground">
@@ -286,6 +282,43 @@ function WorkPage() {
   );
 }
 
+const PAYMENT_MODES: Record<string, string> = {
+  bank_transfer: "Bank transfer",
+  upi: "UPI",
+  cheque: "Cheque",
+  cash: "Cash",
+};
+
+const percentOf = (completed: unknown, total: unknown) =>
+  Number(total) > 0 ? Math.min(100, Math.round((Number(completed ?? 0) / Number(total)) * 10000) / 100) : 0;
+
+/** Today in the user's own time zone; toISOString alone would give the UTC date. */
+function localToday() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function QuantitySummary({ work, completed, completedLabel }: { work: Work; completed: number; completedLabel: string }) {
+  const total = Number(work.quantity ?? 0);
+  const entries: [string, string | number][] = [
+    ["Total work", work.quantity ?? "—"],
+    [completedLabel, completed],
+    ["Remaining", Math.round(Math.max(0, total - completed) * 1000) / 1000],
+  ];
+  return (
+    <dl className="grid grid-cols-3 gap-4 text-sm">
+      {entries.map(([label, value]) => (
+        <div key={label}>
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="num mt-0.5 text-base font-semibold">
+            {value} <span className="text-sm font-normal text-muted-foreground">{work.unit}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function SupervisorProgress({
   work,
   logs,
@@ -297,161 +330,168 @@ function SupervisorProgress({
   names: Map<string, string> | undefined;
   onDone: () => void;
 }) {
-  const [quantity, setQuantity] = useState(Number(logs[0]?.completed_quantity ?? 0));
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const me = useMe();
+  const [quantity, setQuantity] = useState("");
+  const [date, setDate] = useState(localToday);
   const [remarks, setRemarks] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const percent = work.quantity
-    ? Math.min(100, Math.round((quantity / Number(work.quantity)) * 10000) / 100)
-    : 0;
-  async function save() {
-    const paths: string[] = [];
-    for (const file of files) {
-      const path = `progress/${work.id}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
-      const upload = await supabase.storage
-        .from("contractor-po-documents")
-        .upload(path, file, { upsert: false });
-      if (upload.error) {
-        toast.error(errMsg(upload.error));
-        return;
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const latest = Number(logs[0]?.completed_quantity ?? 0);
+  const total = Number(work.quantity ?? 0);
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const paths: string[] = [];
+      for (const file of files) {
+        const path = `progress/${work.id}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+        const upload = await supabase.storage
+          .from("contractor-po-documents")
+          .upload(path, file, { upsert: false });
+        if (upload.error) throw upload.error;
+        paths.push(path);
       }
-      paths.push(path);
-    }
-    const { error } = await supabase
-      .from("work_progress_logs")
-      .insert({
+      const { error } = await supabase.from("work_progress_logs").insert({
         work_id: work.id,
-        progress_percent: percent,
-        completed_quantity: quantity,
+        progress_percent: percentOf(quantity, total),
+        completed_quantity: Number(quantity),
         progress_date: date,
         notes: remarks.trim(),
         photo_paths: paths,
       });
-    if (error) {
-      toast.error(errMsg(error));
-      return;
+      if (error) throw error;
+      toast.success("Progress update saved");
+      setQuantity("");
+      setRemarks("");
+      setFiles([]);
+      setFileInputKey((key) => key + 1);
+      onDone();
+    } catch (cause) {
+      toast.error(errMsg(cause));
+    } finally {
+      setSaving(false);
     }
-    toast.success("Progress update recorded");
-    setRemarks("");
-    setFiles([]);
-    onDone();
   }
+
   return (
-    <section className="mt-6 overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-      <div className="border-b border-border bg-secondary/30 p-4 sm:p-6">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2 text-primary">
-            <div className="rounded-lg bg-primary/10 p-2"><Ruler className="h-4 w-4" /></div>
-            <h2 className="font-semibold">Site work progress</h2>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Enter completed quantity and remarks. Financial information is intentionally
-            unavailable.
-          </p>
+    <div className="space-y-6">
+      <Panel title="Work progress" actions={<WorkStatusBadge status={work.work_progress_status} />}>
+        <div className="space-y-5 p-4 sm:p-5">
+          <ProgressBar label="Completed work" value={percentOf(latest, total)} />
+          <QuantitySummary work={work} completed={latest} completedLabel="Completed" />
         </div>
-        <span className="rounded-full bg-secondary px-3 py-1 text-xs font-medium">
-          {work.work_progress_status.replaceAll("_", " ")}
-        </span>
-      </div>
-      <div className="mt-5">
-        <div className="mb-2 flex items-center justify-between text-xs font-medium text-muted-foreground">
-          <span>Completion progress</span>
-          <span className="font-mono text-foreground">{percent}%</span>
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-border" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
-        </div>
-      </div>
-      </div>
-      <div className="p-4 sm:p-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[150px_150px_minmax(220px,1fr)_minmax(220px,1fr)_auto] lg:items-end">
-        <div>
-          <Label>Date</Label>
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div>
-          <Label>Completed {work.unit ?? "quantity"}</Label>
-          <Input
-            type="number"
-            min={0}
-            max={work.quantity ?? undefined}
-            step="0.001"
-            value={quantity}
-            onChange={(e) => setQuantity(Number(e.target.value))}
-          />
-        </div>
-        <div>
-          <Label>Completion remarks</Label>
-          <Input
-            value={remarks}
-            onChange={(e) => setRemarks(e.target.value)}
-            placeholder="Framework completed"
-          />
-        </div>
-        <div>
-          <Label className="flex items-center gap-1">
-            <Camera className="h-3.5 w-3.5" /> Progress photos
-          </Label>
-          <Input
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-          />
-        </div>
-        <Button type="button" disabled={!remarks.trim() || !date} onClick={() => void save()}>
-          Save update
-        </Button>
-      </div>
-      <div className="mt-5 grid gap-3 border-t border-border pt-5 text-sm sm:grid-cols-3">
-        <span>
-          Total work: {work.quantity ?? "—"} {work.unit}
-        </span>
-        <span>
-          Latest completed: {logs[0]?.completed_quantity ?? 0} {work.unit}
-        </span>
-        <span>
-          Remaining:{" "}
-          {Math.max(0, Number(work.quantity ?? 0) - Number(logs[0]?.completed_quantity ?? 0))}{" "}
-          {work.unit}
-        </span>
-      </div>
-      </div>
-      <ProgressHistory logs={logs} names={names} canVerify={false} onDone={onDone} />
-    </section>
+      </Panel>
+
+      {me.isSiteSupervisor && (
+        <Panel
+          title="Add progress update"
+          description="Enter the total quantity completed so far, not only today's work."
+        >
+          <form onSubmit={(event) => void save(event)} className="grid gap-5 p-4 sm:grid-cols-2 sm:p-5">
+            <div className="grid content-start gap-2">
+              <Label htmlFor="progress-quantity">Total completed{work.unit ? ` (${work.unit})` : ""}</Label>
+              <Input
+                id="progress-quantity"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={work.quantity ?? undefined}
+                step="0.001"
+                placeholder={String(latest)}
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+                required
+              />
+              {quantity !== "" && total > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  This will set completion to {percentOf(quantity, total)}%.
+                </p>
+              )}
+            </div>
+            <div className="grid content-start gap-2">
+              <Label htmlFor="progress-date">Date</Label>
+              <Input
+                id="progress-date"
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+                required
+              />
+            </div>
+            <div className="grid gap-2 sm:col-span-2">
+              <Label htmlFor="progress-remarks">Remarks</Label>
+              <Textarea
+                id="progress-remarks"
+                rows={3}
+                value={remarks}
+                onChange={(event) => setRemarks(event.target.value)}
+                placeholder="For example, framework completed in the living room"
+                required
+              />
+            </div>
+            <div className="grid gap-2 sm:col-span-2">
+              <Label htmlFor="progress-photos" className="flex items-center gap-1.5">
+                <Camera className="h-4 w-4" /> Photos (optional)
+              </Label>
+              <Input
+                key={fileInputKey}
+                id="progress-photos"
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
+              />
+            </div>
+            <div className="flex justify-end sm:col-span-2">
+              <Button type="submit" className="w-full sm:w-auto" disabled={saving || !remarks.trim()}>
+                {saving ? "Saving…" : "Save update"}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      )}
+
+      <Panel title="Update history">
+        <ProgressHistory logs={logs} names={names} unit={work.unit} canVerify={false} onDone={onDone} />
+      </Panel>
+    </div>
   );
 }
 
 function ProgressHistory({
   logs,
   names,
+  unit,
   canVerify,
   onDone,
 }: {
   logs: any[];
   names: Map<string, string> | undefined;
+  unit: string | null;
   canVerify: boolean;
   onDone: () => void;
 }) {
   if (!logs.length)
-    return <p className="mt-4 text-sm text-muted-foreground">No progress updates yet.</p>;
+    return <p className="p-8 text-center text-sm text-muted-foreground">No progress updates yet.</p>;
   return (
-    <div className="mt-4 divide-y divide-border rounded-md border border-border">
+    <ul className="divide-y divide-border">
       {logs.map((log) => (
-        <div key={log.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-3 text-sm">
-          <span className="w-24 text-xs text-muted-foreground">{log.progress_date}</span>
-          <span className="font-medium">
-            {log.completed_quantity ?? `${log.progress_percent}%`}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {log.completed_quantity != null ? "completed quantity" : "progress"}
-          </span>
-          <span>{log.notes}</span>
+        <li key={log.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 text-sm sm:px-5">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">
+              {log.completed_quantity != null
+                ? `${log.completed_quantity} ${unit ?? ""} completed`
+                : `${log.progress_percent}% completed`}
+            </p>
+            <p className="mt-0.5 break-words">{log.notes}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {fmtDate(log.progress_date)} · {names?.get(log.created_by) ?? "Site team"}
+            </p>
+          </div>
           {log.verified ? (
-            <span className="rounded-full bg-success/10 px-2 py-0.5 text-xs text-success">
-              Verified
-            </span>
+            <WorkStatusBadge status="verified" />
           ) : canVerify ? (
             <Button
               size="sm"
@@ -471,14 +511,11 @@ function ProgressHistory({
               Verify
             </Button>
           ) : (
-            <span className="text-xs text-warning">Pending verification</span>
+            <WorkStatusBadge status="pending_verification" />
           )}
-          <span className="ml-auto text-xs text-muted-foreground">
-            {names?.get(log.created_by) ?? "Site team"}
-          </span>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -551,7 +588,10 @@ function StageCard({
         <div className="font-semibold">{inr(s.amount)}</div>
         <StatusBadge status={s.status} />
       </div>
-      <div className="p-4 space-y-1">
+      <div className="space-y-1 p-4">
+        {items.length === 0 && (
+          <p className="text-sm text-muted-foreground">No checklist conditions for this stage.</p>
+        )}
         {items.map((i) => (
           <div
             key={i.id}
@@ -593,7 +633,7 @@ function StageCard({
           </div>
         ))}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 p-3">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 p-3 empty:hidden">
         {s.status === "eligible" && me.canApprove && (
           <Button
             size="sm"
@@ -618,7 +658,6 @@ function StageCard({
             </Button>
           </>
         )}
-        <span className="ml-auto text-xs text-muted-foreground">{s.status}</span>
       </div>
     </div>
   );

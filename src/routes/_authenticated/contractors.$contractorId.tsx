@@ -1,4 +1,4 @@
-﻿import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Stat, Empty } from "@/components/page-header";
@@ -44,7 +44,7 @@ function Ledger() {
       {pays.length === 0 ? <Empty>No payments yet.</Empty> : (
         <div className="overflow-x-auto rounded-md border border-border bg-card">
           <table className="w-full text-sm">
-            <thead className="bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="p-3">Date</th><th className="p-3">Project / work / stage</th><th className="p-3">Mode / ref</th><th className="p-3 text-right">Amount</th><th className="p-3 text-right">Cumulative</th></tr></thead>
+            <thead className="bg-muted text-left text-xs text-muted-foreground"><tr><th className="p-3">Date</th><th className="p-3">Project / work / stage</th><th className="p-3">Mode / ref</th><th className="p-3 text-right">Amount</th><th className="p-3 text-right">Cumulative</th></tr></thead>
             <tbody>
               {pays.map((p) => { running += Number(p.amount); return (
                 <tr key={p.id} className="border-t border-border">

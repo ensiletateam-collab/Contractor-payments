@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader, Stat } from "@/components/page-header";
 import { useContractors, useWorksFull, summarize } from "@/lib/queries";
 import { useMe } from "@/hooks/use-me";
 import { errMsg, inr } from "@/lib/format";
@@ -28,7 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Mail, Pencil, Phone, Plus, Search, Trash2, UsersRound, X } from "lucide-react";
+import { BadgeCheck, Briefcase, Mail, Pencil, Phone, Plus, Search, Trash2, UsersRound, X } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -88,22 +88,10 @@ function Contractors() {
         actions={me.canManageContractors && <ContractorDialog />}
       />
 
-      <section
-        className="grid grid-cols-3 border-y border-border py-3"
-        aria-label="Contractor summary"
-      >
-        <div className="border-r border-border px-3 py-1">
-          <p className="text-xs text-muted-foreground">Total contractors</p>
-          <p className="mt-1 text-lg font-semibold tabular-nums">{list.length}</p>
-        </div>
-        <div className="border-r border-border px-3 py-1">
-          <p className="text-xs text-muted-foreground">Active contractors</p>
-          <p className="mt-1 text-lg font-semibold tabular-nums text-success">{activeCount}</p>
-        </div>
-        <div className="px-3 py-1">
-          <p className="text-xs text-muted-foreground">Contract value</p>
-          <p className="num mt-1 text-lg font-semibold">{inr(totals.contract)}</p>
-        </div>
+      <section className="grid gap-3 sm:grid-cols-3" aria-label="Contractor summary">
+        <Stat label="Total contractors" value={list.length} icon={UsersRound} />
+        <Stat label="Active contractors" value={activeCount} tone="success" icon={BadgeCheck} />
+        <Stat label="Contract value" value={inr(totals.contract)} icon={Briefcase} />
       </section>
 
       <section>
@@ -135,11 +123,11 @@ function Contractors() {
         </div>
 
         {isLoading ? (
-          <div className="border-y border-border px-4 py-12 text-center text-sm text-muted-foreground">
+          <div className="rounded-lg border border-border bg-card px-4 py-12 text-center text-sm text-muted-foreground">
             Loading contractors…
           </div>
         ) : filtered.length === 0 ? (
-          <div className="border-y border-border px-6 py-12 text-center">
+          <div className="rounded-lg border border-border bg-card px-6 py-12 text-center">
             <UsersRound className="mx-auto h-8 w-8 text-muted-foreground" />
             <h3 className="mt-3 font-medium">
               {search ? "No matching contractors" : "No contractors yet"}
@@ -156,7 +144,7 @@ function Contractors() {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto border-y border-border bg-card">
+          <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-xs">
             <Table className="min-w-[850px]">
               <TableHeader className="bg-muted/40">
                 <TableRow>

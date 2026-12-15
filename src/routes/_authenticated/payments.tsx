@@ -185,7 +185,7 @@ function Payments() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[940px] text-sm">
-              <thead className="bg-muted/70 text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/70 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3 font-medium">Date</th>
                   <th className="px-4 py-3 font-medium">Project / work</th>

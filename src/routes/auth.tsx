@@ -65,13 +65,13 @@ function AuthPage() {
         <p className="font-display text-3xl font-semibold leading-snug text-sidebar-accent-foreground">
           Every stage checked.<br />Every payment earned.
         </p>
-        <div className="text-xs opacity-60">Admin · Project Manager · Supervisor · Accounts · CEO</div>
+        <div className="text-sm opacity-70">Stage-wise payment control for interior projects</div>
       </div>
       <div className="flex items-center justify-center p-6">
-        <form onSubmit={submit} className="w-full max-w-sm space-y-4">
+        <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
           <div className="mb-6">
-            <h1 className="text-2xl font-semibold">Sign in</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Use the account invited by your administrator.</p>
+            <h1 className="text-2xl font-semibold">{forgotPassword ? "Reset password" : "Sign in"}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{forgotPassword ? "Enter your email and we will send you a reset link." : "Use the email and password from your administrator."}</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="email">Email</Label>
@@ -84,7 +84,7 @@ function AuthPage() {
             </div>
           )}
           <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
+            {forgotPassword ? (busy ? "Sending…" : "Send reset link") : busy ? "Signing in…" : "Sign in"}
           </Button>
           <div className="pt-2 text-center text-sm text-muted-foreground">
             {!forgotPassword ? (
@@ -92,7 +92,7 @@ function AuthPage() {
                 <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => setForgotPassword(true)}>
                   Forgot password?
                 </button>
-                <p className="mt-3">Need access? Contact your administrator to receive an invitation.</p>
+                <p className="mt-3">Need access? Ask your administrator to create an account for you.</p>
               </>
             ) : (
               <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => setForgotPassword(false)}>

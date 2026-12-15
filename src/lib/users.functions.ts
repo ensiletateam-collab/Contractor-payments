@@ -4,21 +4,34 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
+import { ASSIGNABLE_ROLES, ROLE_GROUPS } from "@/lib/format";
 
 const inviteUserSchema = z.object({
   fullName: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("Enter a valid email address").max(254),
-  role: z.enum(["super_admin", "head_operations", "admin", "purchaser", "accountant", "design", "site_supervisor"]),
+  role: z.enum(ASSIGNABLE_ROLES),
 });
 
 const createEmployeeSchema = z.object({
   fullName: z.string().trim().min(1, "Name is required").max(120),
   email: z.string().trim().email("Enter a valid email address").max(254),
   password: z.string().min(8, "Password must be at least 8 characters").max(128),
-  role: z.enum(["super_admin", "head_operations", "admin", "purchaser", "accountant", "design", "site_supervisor"]),
+  role: z.enum(ASSIGNABLE_ROLES),
 });
 
 const userIdSchema = z.object({ userId: z.string().uuid() });
+
+const updateEmployeeSchema = userIdSchema.extend({
+  fullName: z.string().trim().min(1, "Name is required").max(120),
+  email: z.string().trim().email("Enter a valid email address").max(254),
+  // Blank keeps the current password.
+  password: z.union([z.literal(""), z.string().min(8, "Password must be at least 8 characters").max(128)]),
+});
+
+const employeeRoleSchema = userIdSchema.extend({
+  role: z.enum(ASSIGNABLE_ROLES),
+  enabled: z.boolean(),
+});
 
 type AppSupabaseClient = SupabaseClient<Database>;
 
@@ -51,9 +64,10 @@ async function protectLastAdmin(supabaseAdmin: AppSupabaseClient, targetUserId: 
   const activeUserIds = new Set(accounts
     .filter((account) => !account.banned_until || new Date(account.banned_until).getTime() <= Date.now())
     .map((account) => account.id));
-  const activeAdminIds = (adminRoles ?? []).map((role) => role.user_id).filter((id) => activeUserIds.has(id));
+  // A user can hold both admin role names, so count people rather than rows.
+  const activeAdminIds = [...new Set((adminRoles ?? []).map((role) => role.user_id))].filter((id) => activeUserIds.has(id));
   if (activeAdminIds.includes(targetUserId) && activeAdminIds.length <= 1) {
-    throw new Error("This is the last active Admin account. Assign another active Admin before deactivating or deleting this employee.");
+    throw new Error("This is the last active Admin account. Assign another active Admin first.");
   }
 }
 
@@ -128,6 +142,56 @@ export const createEmployee = createServerFn({ method: "POST" })
       throw new Error(`The employee account was not completed because its role could not be assigned: ${roleError.message}`);
     }
     return { id: created.user.id, email, role: data.role };
+  });
+
+/** Change a user's name, sign-in email and, when provided, their password. */
+export const updateEmployee = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input) => updateEmployeeSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    await requireAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const email = data.email.toLowerCase();
+    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(data.userId, {
+      email,
+      email_confirm: true,
+      user_metadata: { full_name: data.fullName },
+      ...(data.password ? { password: data.password } : {}),
+    });
+    if (authError) throw new Error(authError.message);
+    const { error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .update({ full_name: data.fullName, email })
+      .eq("id", data.userId);
+    if (profileError) throw new Error(`The sign-in was updated, but the profile was not: ${profileError.message}`);
+    return { userId: data.userId, email };
+  });
+
+export const setEmployeeRole = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input) => employeeRoleSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    await requireAdmin(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.enabled) {
+      const { error } = await supabaseAdmin
+        .from("user_roles")
+        .upsert({ user_id: data.userId, role: data.role }, { onConflict: "user_id,role", ignoreDuplicates: true });
+      if (error) throw new Error(error.message);
+    } else {
+      if (data.role === "super_admin") {
+        if (data.userId === context.userId) throw new Error("You cannot remove your own Admin role.");
+        await protectLastAdmin(supabaseAdmin, data.userId);
+      }
+      // Remove older role names too, otherwise the access would remain.
+      const { error } = await supabaseAdmin
+        .from("user_roles")
+        .delete()
+        .eq("user_id", data.userId)
+        .in("role", ROLE_GROUPS[data.role]);
+      if (error) throw new Error(error.message);
+    }
+    return { userId: data.userId };
   });
 
 export const setEmployeeActive = createServerFn({ method: "POST" })

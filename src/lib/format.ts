@@ -20,7 +20,29 @@ export const ROLE_LABELS: Record<AppRole, string> = {
   head_operations: "Head of Operations", purchaser: "Purchaser", accountant: "Accountant",
   design: "Design", site_supervisor: "Site Supervisor",
 };
-export const ALL_ROLES: AppRole[] = ["super_admin", "head_operations", "admin", "purchaser", "accountant", "design", "site_supervisor"];
+/** Roles an admin can assign. Older role names remain valid but are no longer offered. */
+export const ASSIGNABLE_ROLES = ["super_admin", "head_operations", "purchaser", "accountant", "site_supervisor", "design"] as const;
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
+/** Every stored role that grants the same access as an assignable role. */
+export const ROLE_GROUPS: Record<AssignableRole, AppRole[]> = {
+  super_admin: ["super_admin", "admin"],
+  head_operations: ["head_operations", "project_manager", "ceo"],
+  purchaser: ["purchaser"],
+  accountant: ["accountant", "accounts"],
+  site_supervisor: ["site_supervisor", "supervisor"],
+  design: ["design"],
+};
+export const ROLE_DESCRIPTIONS: Record<AssignableRole, string> = {
+  super_admin: "Full access, including user accounts and all payments",
+  head_operations: "Creates projects, assigns site teams and approves stages",
+  purchaser: "Creates contractor work and manages purchase orders",
+  accountant: "Verifies progress and records payments",
+  site_supervisor: "Records site progress and photos for assigned projects only",
+  design: "Views project work without any financial information",
+};
+/** Collapse stored roles, including older names, to the roles shown in the app. */
+export const toAssignableRoles = (roles: AppRole[]): AssignableRole[] =>
+  ASSIGNABLE_ROLES.filter((role) => ROLE_GROUPS[role].some((stored) => roles.includes(stored)));
 
 export type StageStatus = "pending" | "eligible" | "approved" | "paid" | "rejected";
 export const STAGE_LABELS: Record<StageStatus, string> = {

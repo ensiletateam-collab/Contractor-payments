@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { PageHeader } from "@/components/page-header";
+import { PageHeader, Stat } from "@/components/page-header";
 import { downloadCsv, groupBy, summarize, useWorksFull, type WorkFull } from "@/lib/queries";
 import { inr } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -51,11 +51,11 @@ function Reports() {
       <PageHeader title="Reports & analytics" subtitle="A clear view of contract value, payment progress, and outstanding balances." />
 
       <section aria-label="Payment summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <MetricCard label="Total contract value" value={inr(summary.contract)} icon={<BriefcaseBusiness className="h-4 w-4" />} />
-        <MetricCard label="Paid to date" value={inr(summary.paid)} icon={<CircleDollarSign className="h-4 w-4" />} tone="success" />
-        <MetricCard label="Approved, unpaid" value={inr(summary.approved)} icon={<Wallet className="h-4 w-4" />} tone="info" />
-        <MetricCard label="Payment eligible" value={inr(summary.eligible)} icon={<Wallet className="h-4 w-4" />} tone="warning" />
-        <MetricCard label="Balance remaining" value={inr(summary.balance)} icon={<CircleDollarSign className="h-4 w-4" />} />
+        <Stat label="Total contract value" value={inr(summary.contract)} icon={BriefcaseBusiness} />
+        <Stat label="Paid to date" value={inr(summary.paid)} icon={CircleDollarSign} tone="success" />
+        <Stat label="Approved, unpaid" value={inr(summary.approved)} icon={Wallet} tone="info" />
+        <Stat label="Payment eligible" value={inr(summary.eligible)} icon={Wallet} tone="warning" />
+        <Stat label="Balance remaining" value={inr(summary.balance)} icon={CircleDollarSign} />
       </section>
 
       <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
@@ -104,7 +104,7 @@ function Reports() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-sm">
-              <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-4 py-3">{grouping.label}</th>
                   <th className="px-4 py-3 text-right">Works</th>
@@ -144,16 +144,6 @@ function Reports() {
         )}
         <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">Showing {rows.length} {rows.length === 1 ? "group" : "groups"} · Balance is contract value less payments recorded.</div>
       </section>
-    </div>
-  );
-}
-
-function MetricCard({ label, value, icon, tone }: { label: string; value: string; icon: React.ReactNode; tone?: "success" | "warning" | "info" }) {
-  const toneClass = tone === "success" ? "text-success" : tone === "warning" ? "text-warning" : tone === "info" ? "text-info" : "text-primary";
-  return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground"><span>{label}</span><span className={toneClass}>{icon}</span></div>
-      <div className="num mt-3 text-xl font-semibold tracking-tight">{value}</div>
     </div>
   );
 }

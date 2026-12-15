@@ -153,13 +153,12 @@ function QueueSummary({
   icon: ReactNode;
   tone: "warning" | "info";
 }) {
-  const borderStyle = tone === "warning" ? "border-l-warning" : "border-l-info";
   const iconStyle = tone === "warning" ? "text-warning-foreground" : "text-info";
   return (
-    <div className={`rounded-lg border border-border border-l-4 ${borderStyle} bg-card p-4 sm:p-5`}>
+    <div className="rounded-lg border border-border bg-card p-4 shadow-xs sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+          <p className="text-sm text-muted-foreground">{label}</p>
           <p className="mt-2 text-3xl font-semibold tabular-nums">{count.toLocaleString()}</p>
         </div>
         <span className={`rounded-md bg-muted p-2 ${iconStyle}`}>{icon}</span>

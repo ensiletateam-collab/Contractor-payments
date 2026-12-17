@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Stat } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { useCategories, useContractors, useWorksFull, summarize, type WorkFull } from "@/lib/queries";
+import { useWorksFull, summarize, type WorkFull } from "@/lib/queries";
 import { useMe } from "@/hooks/use-me";
 import { errMsg, fmtDate, inr } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -26,12 +26,10 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { ArrowUpRight, BriefcaseBusiness, CalendarDays, MapPin, Plus, Trash2, Users } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, CalendarDays, MapPin, Trash2, Users } from "lucide-react";
 import { ProjectDialog } from "@/components/project-dialog";
+import { WorkDialog } from "@/components/work-dialog";
 import { BoqImportLink } from "@/components/boq-import-workspace";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -261,7 +259,7 @@ function ProjectPage() {
             <BriefcaseBusiness className="mx-auto h-8 w-8 text-muted-foreground" />
             <h3 className="mt-3 font-medium">No work assigned yet</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Add a work item with a category, contractor, and contract amount to get started.
+              Add a work name and attach its PO to get started.
             </p>
             {me.canManage && (
               <div className="mt-4">
@@ -436,120 +434,5 @@ function DeleteProjectButton({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-function WorkDialog({ projectId }: { projectId: string }) {
-  const [open, setOpen] = useState(false);
-  const [sequential, setSequential] = useState(true);
-  const { data: cats = [] } = useCategories();
-  const { data: contractors = [] } = useContractors();
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const quantity = Number(f.get("quantity"));
-    const rate = Number(f.get("rate"));
-    const nStages = Number(f.get("stages") || 0);
-    const file = (f.get("po_document") as File | null) ?? null;
-    let poDocumentPath = "";
-    if (file && file.size > 0) {
-      const path = `po/${projectId}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
-      const upload = await supabase.storage.from("contractor-po-documents").upload(path, file, { upsert: false });
-      if (upload.error) { toast.error(errMsg(upload.error)); return; }
-      poDocumentPath = path;
-    }
-    const { data, error } = await supabase.rpc("create_contractor_work", {
-      _project_id: projectId,
-      _category_id: String(f.get("category_id") || "") || null,
-      _contractor_id: String(f.get("contractor_id")),
-      _title: String(f.get("title")),
-      _quantity: quantity,
-      _unit: String(f.get("unit")),
-      _rate: rate,
-      _po_document_path: poDocumentPath || null,
-      _sequential: sequential,
-      _stage_count: nStages,
-    });
-    if (error) {
-      toast.error(errMsg(error));
-      return;
-    }
-    qc.invalidateQueries();
-    setOpen(false);
-    navigate({ to: "/works/$workId", params: { workId: String(data) } });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button>
-          <Plus className="mr-1 h-4 w-4" />
-          Add work
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-      <DialogTitle>Add contractor work / PO</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={submit} className="grid gap-3">
-          <div>
-            <Label>Work description</Label>
-            <Input name="title" required placeholder="e.g. Gypsum framework" />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Category</Label>
-              <select
-                name="category_id"
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-              >
-                <option value="">—</option>
-                {cats.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label>Contractor</Label>
-              <select
-                name="contractor_id"
-                required
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
-              >
-                <option value="">Select…</option>
-                {contractors
-                  .filter((c) => c.active)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-              </select>
-            </div>
-            <div><Label>Quantity</Label><Input name="quantity" type="number" min={0.001} step="0.001" required /></div>
-            <div><Label>Unit</Label><Input name="unit" required placeholder="SQFT, RMTR, NOS" /></div>
-            <div><Label>Rate per unit (₹)</Label><Input name="rate" type="number" min={0} step="0.01" required /></div>
-            <div>
-              <Label>Quick stages (equal %)</Label>
-              <Input name="stages" type="number" min={0} max={20} defaultValue={4} />
-            </div>
-          </div>
-          <div><Label>Contractor PO document</Label><Input name="po_document" type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" /></div>
-          {contractors.length === 0 && (
-            <p className="text-xs text-destructive">Add a contractor first in Contractors.</p>
-          )}
-          <label className="flex items-center gap-2 text-sm">
-            <Switch checked={sequential} onCheckedChange={setSequential} /> Sequential stages (next
-            opens only after previous is complete)
-          </label>
-          <Button type="submit">Create work</Button>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

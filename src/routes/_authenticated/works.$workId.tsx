@@ -6,6 +6,8 @@ import { PageHeader, Panel, ProgressBar, Stat, Empty, WorkStatusBadge } from "@/
 import { StatusBadge } from "@/components/status-badge";
 import { useMe } from "@/hooks/use-me";
 import { useProfiles, workAmounts } from "@/lib/queries";
+import { PoDetails } from "@/components/po-details";
+import type { PurchaseOrder } from "@/lib/po-import";
 import { PaymentDialog, PaymentTypeBadge } from "@/components/payment-dialog";
 import { ACTION_LABELS, errMsg, fmtDate, fmtDateTime, inr, inrExact, localToday, PAYMENT_MODES, type StageStatus } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -61,6 +63,7 @@ type Work = {
   contract_amount: number | null;
   po_rate: number | null;
   po_document_path: string | null;
+  po_details?: PurchaseOrder | null;
   work_progress_status: string;
   payment_status: string;
   verified_quantity?: number;
@@ -228,6 +231,13 @@ function WorkPage() {
               />
             </div>
           </Panel>
+          {work.po_details && (
+            <Panel className="mt-6" title="PO details" description="Read from the uploaded purchase order">
+              <div className="p-4 sm:p-5">
+                <PoDetails po={work.po_details} />
+              </div>
+            </Panel>
+          )}
           <Panel className="mt-6" title="Site progress updates">
             <ProgressHistory
               unit={work.unit}
@@ -619,6 +629,7 @@ function StageCard({
           >
             <div className="text-sm">
               {i.label}
+              {!i.mandatory && <span className="ml-2 text-xs text-muted-foreground">Optional</span>}
               {i.verified && (
                 <div className="text-xs text-muted-foreground">
                   Verified by {names?.get(i.verified_by ?? "")}

@@ -24,6 +24,7 @@ import {
   type BoqDraftItem,
 } from "@/lib/boq-import";
 import { extractBoqPdf } from "@/lib/boq-ai.functions";
+import { fileToBase64 } from "@/lib/utils";
 import { errMsg, inr } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,16 +35,6 @@ import { toast } from "sonner";
 import type { Json } from "@/integrations/supabase/types";
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
-
-async function fileToBase64(file: File) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-  }
-  return btoa(binary);
-}
 
 function itemCategory(item: BoqDraftItem) {
   return item.categoryName === "Other" ? item.customCategory.trim() || "Other" : item.categoryName;

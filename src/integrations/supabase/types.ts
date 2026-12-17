@@ -638,6 +638,7 @@ export type Database = {
           work_progress_status: string; payment_status: string; project_name: string; contractor_name: string;
           category_name: string | null; stages: Json; reported_quantity: number | null; verified_quantity: number;
           earned_amount: number; paid_amount: number; advance_amount: number; last_paid_on: string | null;
+          po_details: Json | null;
         }; Relationships: [];
       };
       work_stage_access_view: { Row: { id: string; work_id: string; seq: number; name: string; amount_type: string | null; amount_value: number | null; amount: number | null; status: string; created_at: string }; Relationships: [] };
@@ -654,6 +655,11 @@ export type Database = {
       approve_stage: {
         Args: { _note?: string; _stage_id: string };
         Returns: undefined;
+      };
+      can_manage_works: { Args: { _user_id: string }; Returns: boolean };
+      create_work_from_po: {
+        Args: { _category_id: string | null; _contract_amount: number; _contractor_id: string; _po_details: Json; _po_document_path: string; _project_id: string; _quantity: number; _stages: Json; _title: string; _unit: string };
+        Returns: string;
       };
       create_contractor_work: {
         Args: { _category_id?: string | null; _contractor_id: string; _po_document_path?: string | null; _project_id: string; _quantity: number; _rate: number; _sequential?: boolean; _stage_count?: number; _title: string; _unit: string };

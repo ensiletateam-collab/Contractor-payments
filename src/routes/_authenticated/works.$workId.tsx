@@ -1,11 +1,13 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Panel, ProgressBar, Stat, Empty, WorkStatusBadge } from "@/components/page-header";
+import { StageRemarks, type StageRemark } from "@/components/stage-remarks";
 import { StatusBadge } from "@/components/status-badge";
 import { useMe } from "@/hooks/use-me";
 import { useProfiles, workAmounts } from "@/lib/queries";
+import { PaymentActions, ProgressActions, WorkActions } from "@/components/admin-actions";
 import { PoDetails } from "@/components/po-details";
 import type { PurchaseOrder } from "@/lib/po-import";
 import { PaymentDialog, PaymentTypeBadge } from "@/components/payment-dialog";
@@ -53,11 +55,14 @@ type Stage = {
   amount: number | null;
   status: StageStatus;
   checklist_items: Item[];
+  remarks: StageRemark[];
 };
 type Work = {
   id: string;
   title: string;
   project_id: string;
+  category_id: string | null;
+  contractor_id: string;
   quantity: number | null;
   unit: string | null;
   contract_amount: number | null;
@@ -82,6 +87,7 @@ function WorkPage() {
   const { workId } = Route.useParams();
   const me = useMe();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { data: names } = useProfiles();
   const { data: work, error: workError } = useQuery({
     queryKey: ["work", workId, me.canSeeFinancial],
@@ -97,10 +103,20 @@ function WorkPage() {
         .order("seq");
       if (stageRows.error) throw stageRows.error;
       const ids = (stageRows.data ?? []).map((s) => s.id);
-      const checklist = ids.length
-        ? await supabase.from("checklist_items").select("*").in("stage_id", ids).order("seq")
-        : { data: [], error: null };
+      const none = { data: [], error: null };
+      const [checklist, remarks] = ids.length
+        ? await Promise.all([
+            supabase.from("checklist_items").select("*").in("stage_id", ids).order("seq"),
+            supabase
+              .from("stage_events")
+              .select("id,stage_id,note,actor,created_at")
+              .in("stage_id", ids)
+              .eq("action", "remark")
+              .order("created_at"),
+          ])
+        : [none, none];
       if (checklist.error) throw checklist.error;
+      if (remarks.error) throw remarks.error;
       return {
         ...base.data,
         stages: (stageRows.data ?? []).map((s) => ({
@@ -108,6 +124,7 @@ function WorkPage() {
           amount_type: s.amount_type as Stage["amount_type"],
           status: s.status as StageStatus,
           checklist_items: (checklist.data ?? []).filter((i) => i.stage_id === s.id),
+          remarks: (remarks.data ?? []).filter((remark) => remark.stage_id === s.id),
         })),
       } as unknown as Work;
     },
@@ -187,14 +204,24 @@ function WorkPage() {
           </>
         }
         actions={
-          me.canManage && Number(work.contract_amount ?? 0) > 0 ? (
-            <StageDialog
-              workId={work.id}
-              contract={Number(work.contract_amount)}
-              nextSeq={(stages.at(-1)?.seq ?? 0) + 1}
-              onDone={refresh}
-            />
-          ) : undefined
+          <>
+            {me.isSuperAdmin && (
+              <WorkActions
+                work={work}
+                onDeleted={() =>
+                  void navigate({ to: "/projects/$projectId", params: { projectId: work.project_id }, replace: true })
+                }
+              />
+            )}
+            {me.canManage && Number(work.contract_amount ?? 0) > 0 && (
+              <StageDialog
+                workId={work.id}
+                contract={Number(work.contract_amount)}
+                nextSeq={(stages.at(-1)?.seq ?? 0) + 1}
+                onDone={refresh}
+              />
+            )}
+          </>
         }
       />
       {!me.canSeeFinancial ? (
@@ -204,7 +231,7 @@ function WorkPage() {
               <h2 className="text-lg font-semibold">Stages and work to complete</h2>
               {me.isSiteSupervisor && (
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Mark each item done when it is finished, in any order. Head of Operations then verifies it.
+                  Mark each item done when it is finished, in any order, and add remarks under the stage. Head of Operations then verifies it.
                 </p>
               )}
               <div className="mt-4 space-y-4">{stageCards}</div>
@@ -294,7 +321,10 @@ function WorkPage() {
                       </p>
                       {payment.notes && <p className="mt-1 break-words">{payment.notes}</p>}
                     </div>
-                    <PaymentTypeBadge type={payment.payment_type} />
+                    <div className="flex items-center gap-2">
+                      <PaymentTypeBadge type={payment.payment_type} />
+                      {me.isSuperAdmin && <PaymentActions payment={payment} />}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -493,6 +523,7 @@ function ProgressHistory({
   canVerify: boolean;
   onDone: () => void;
 }) {
+  const me = useMe();
   if (!logs.length)
     return <p className="p-8 text-center text-sm text-muted-foreground">No progress updates yet.</p>;
   return (
@@ -534,6 +565,7 @@ function ProgressHistory({
           ) : (
             <WorkStatusBadge status="pending_verification" />
           )}
+          {me.isSuperAdmin && <ProgressActions log={log} unit={unit} />}
         </li>
       ))}
     </ul>
@@ -698,6 +730,7 @@ function StageCard({
           </div>
         ))}
       </div>
+      <StageRemarks stageId={s.id} remarks={s.remarks} names={names} onChange={onChange} />
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 p-3 empty:hidden">
         {s.status === "eligible" && me.canApprove && (
           <Button

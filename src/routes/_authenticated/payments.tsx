@@ -6,6 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { PageHeader, Stat } from "@/components/page-header";
 import { downloadCsv, useProfiles } from "@/lib/queries";
 import { fmtDate, inr, PAYMENT_MODES } from "@/lib/format";
+import { PaymentActions } from "@/components/admin-actions";
 import { PaymentTypeBadge } from "@/components/payment-dialog";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/hooks/use-me";
@@ -191,6 +192,7 @@ function Payments() {
                   <th className="px-4 py-3 font-medium">Payment details</th>
                   <th className="px-4 py-3 font-medium">Recorded by</th>
                   <th className="px-4 py-3 text-right font-medium">Amount</th>
+                  {me.isSuperAdmin && <th className="px-4 py-3"><span className="sr-only">Actions</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -211,6 +213,7 @@ function Payments() {
                     </td>
                     <td className="px-4 py-4 align-top text-muted-foreground">{names?.get(p.paid_by) ?? "—"}</td>
                     <td className="num whitespace-nowrap px-4 py-4 text-right align-top font-semibold">{inr(p.amount)}</td>
+                    {me.isSuperAdmin && <td className="w-24 px-2 py-2 align-top"><PaymentActions payment={p} /></td>}
                   </tr>
                 ))}
               </tbody>
@@ -218,6 +221,7 @@ function Payments() {
                 <tr>
                   <td colSpan={5} className="px-4 py-3 text-right text-sm font-medium">Filtered total</td>
                   <td className="num whitespace-nowrap px-4 py-3 text-right font-semibold">{inr(total)}</td>
+                  {me.isSuperAdmin && <td />}
                 </tr>
               </tfoot>
             </table>

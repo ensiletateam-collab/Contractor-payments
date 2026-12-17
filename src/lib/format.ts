@@ -80,6 +80,7 @@ export const ACTION_LABELS: Record<string, string> = {
   approved: "Approved for payment",
   rejected: "Sent back",
   paid: "Payment recorded",
+  remark: "Remark",
 };
 
 export function errMsg(e: unknown) {

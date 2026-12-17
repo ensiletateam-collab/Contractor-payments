@@ -665,6 +665,20 @@ export type Database = {
         Args: { _category_id?: string | null; _contractor_id: string; _po_document_path?: string | null; _project_id: string; _quantity: number; _rate: number; _sequential?: boolean; _stage_count?: number; _title: string; _unit: string };
         Returns: string;
       };
+      add_stage_remark: { Args: { _note: string; _stage_id: string }; Returns: undefined };
+      delete_stage_remark: { Args: { _event_id: string }; Returns: undefined };
+      admin_update_work: {
+        Args: { _category_id: string | null; _contract_amount: number; _contractor_id: string; _quantity: number; _title: string; _unit: string; _work_id: string };
+        Returns: undefined;
+      };
+      force_delete_work: { Args: { _work_id: string }; Returns: undefined };
+      admin_update_payment: {
+        Args: { _amount: number; _mode: string; _notes: string; _paid_on: string; _payment_id: string; _payment_type: string; _reference: string };
+        Returns: undefined;
+      };
+      admin_delete_payment: { Args: { _payment_id: string }; Returns: undefined };
+      admin_update_progress: { Args: { _date: string; _log_id: string; _notes: string; _quantity: number }; Returns: undefined };
+      admin_delete_progress: { Args: { _log_id: string }; Returns: undefined };
       force_delete_project: {
         Args: { _project_id: string };
         Returns: undefined;

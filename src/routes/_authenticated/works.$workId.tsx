@@ -392,7 +392,6 @@ function SupervisorProgress({
   names: Map<string, string> | undefined;
   onDone: () => void;
 }) {
-  const me = useMe();
   const [quantity, setQuantity] = useState("");
   const [date, setDate] = useState(localToday);
   const [remarks, setRemarks] = useState("");
@@ -446,7 +445,7 @@ function SupervisorProgress({
         </div>
       </Panel>
 
-      {me.isSiteSupervisor && (
+      {false && (
         <Panel
           title="Add progress update"
           description="Enter the total quantity completed so far, not only today's work."
@@ -757,6 +756,105 @@ function StageQuantityDialog({
   );
 }
 
+function StageQuantityEntry({
+  stage,
+  unit,
+  onDone,
+}: {
+  stage: Stage;
+  unit: string | null;
+  onDone: () => void;
+}) {
+  const latest = Number(stage.reported_quantity ?? 0);
+  const target = Number(stage.target_quantity ?? 0);
+  const [quantity, setQuantity] = useState(String(latest));
+  const [saving, setSaving] = useState(false);
+  const entered = Number(quantity || 0);
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!Number.isFinite(entered) || entered < latest || (target > 0 && entered > target)) {
+      toast.error(`Enter a quantity between ${latest} and ${target || "the stage target"}.`);
+      return;
+    }
+    setSaving(true);
+    const { error } = await supabase.from("work_progress_logs").insert({
+      work_id: stage.work_id,
+      stage_id: stage.id,
+      progress_percent: percentOf(entered, target),
+      completed_quantity: entered,
+      progress_date: localToday(),
+      notes: "Quantity update",
+      photo_paths: [],
+    });
+    setSaving(false);
+    if (error) {
+      toast.error(errMsg(error));
+      return;
+    }
+    toast.success(`${stage.name} quantity saved`);
+    onDone();
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+      <div className="grid min-w-[170px] flex-1 gap-1.5 sm:flex-none">
+        <Label htmlFor={`quick-quantity-${stage.id}`} className="text-xs text-muted-foreground">Completed quantity{unit ? ` (${unit})` : ""}</Label>
+        <Input id={`quick-quantity-${stage.id}`} type="number" inputMode="decimal" min={latest} max={target || undefined} step="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
+      </div>
+      <Button type="submit" size="sm" disabled={saving || entered < latest || (target > 0 && entered > target)}>{saving ? "Saving…" : "Save quantity"}</Button>
+    </form>
+  );
+}
+
+function StageDetailsDialog({
+  stage,
+  unit,
+  logs,
+}: {
+  stage: Stage;
+  unit: string | null;
+  logs: any[];
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild><Button size="sm" variant="outline">View details</Button></DialogTrigger>
+      <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{stage.name} details</DialogTitle>
+          <DialogDescription>Quantity updates, verification history, and stage payment calculation.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Stat label="Target" value={`${stage.target_quantity ?? "—"} ${unit ?? ""}`} />
+          <Stat label="Reported" value={`${stage.reported_quantity} ${unit ?? ""}`} />
+          <Stat label="Verified" value={`${stage.verified_quantity} ${unit ?? ""}`} />
+          <Stat label="Remaining" value={`${Math.max(0, Number(stage.target_quantity ?? 0) - Number(stage.reported_quantity ?? 0))} ${unit ?? ""}`} />
+        </div>
+        <ProgressBar label="Verified quantity" value={percentOf(stage.verified_quantity, stage.target_quantity)} />
+        <div className="grid gap-3 rounded-lg border border-border bg-muted/40 p-4 text-sm sm:grid-cols-4">
+          <div><span className="text-muted-foreground">Stage amount</span><div className="num font-semibold">{inr(stage.amount)}</div></div>
+          <div><span className="text-muted-foreground">Earned</span><div className="num font-semibold">{inr(stage.earned_amount)}</div></div>
+          <div><span className="text-muted-foreground">Paid</span><div className="num font-semibold">{inr(stage.paid_amount)}</div></div>
+          <div><span className="text-muted-foreground">Ready to pay</span><div className="num font-semibold text-warning-foreground">{inr(stage.ready_to_pay)}</div></div>
+        </div>
+        <div>
+          <h3 className="text-sm font-semibold">Quantity update history</h3>
+          {logs.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No quantity updates yet.</p> : (
+            <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
+              {logs.map((log) => (
+                <li key={log.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                  <div><p className="num font-medium">{log.completed_quantity} {unit ?? ""} completed</p><p className="text-muted-foreground">{log.notes}</p></div>
+                  <div className="text-right"><p>{fmtDate(log.progress_date)}</p><p className="text-xs text-muted-foreground">{log.verified ? "Verified" : "Pending verification"}</p></div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function StageCard({
   stage: s,
   unit,
@@ -879,7 +977,8 @@ function StageCard({
       </div>
       <StageRemarks stageId={s.id} remarks={s.remarks} names={names} onChange={onChange} />
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 p-3 empty:hidden">
-        {me.isSiteSupervisor && <StageQuantityDialog stage={s} unit={unit} logs={logs} onDone={onChange} />}
+        {me.isSiteSupervisor && <StageQuantityEntry stage={s} unit={unit} onDone={onChange} />}
+        {me.canSeeFinancial && <StageDetailsDialog stage={s} unit={unit} logs={logs} />}
         {me.canPay && <StagePaymentDialog stage={s} onDone={onChange} />}
         {s.status === "eligible" && me.canApprove && (
           <Button

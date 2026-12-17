@@ -103,8 +103,8 @@ with check (
 -- overall dashboard. Since each stage update is cumulative, max is deliberate.
 create or replace view public.work_payment_totals with (security_invoker = false) as
 select w.id as work_id,
-  reported.completed_quantity as reported_quantity,
-  coalesce(verified.completed_quantity, 0) as verified_quantity,
+  reported.completed_quantity::numeric(14,3) as reported_quantity,
+  coalesce(verified.completed_quantity, 0)::numeric as verified_quantity,
   round(case
     when stage_earned.stage_count > 0 then stage_earned.earned_amount
     else w.contract_amount * least(1, greatest(0, case

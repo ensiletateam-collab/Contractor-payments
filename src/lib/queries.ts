@@ -38,6 +38,9 @@ export type WorkFull = {
     seq: number;
     name: string;
     amount?: number | null;
+    amount_type?: string | null;
+    amount_value?: number | null;
+    is_advance?: boolean;
     status: StageStatus;
     target_quantity?: number | null;
     reported_quantity?: number;

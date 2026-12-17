@@ -7,6 +7,9 @@ export const inr = (n: number | string | null | undefined) =>
 export const inrExact = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(n);
 
+/** Rupees, with paise only when there are any. */
+export const money = (n: number) => (Number.isInteger(Math.round(n * 100) / 100) ? inr(n) : inrExact(n));
+
 /** Today in the user's own time zone; toISOString alone would give the UTC date. */
 export function localToday() {
   const now = new Date();

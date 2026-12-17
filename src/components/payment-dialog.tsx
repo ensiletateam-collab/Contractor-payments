@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { errMsg, inrExact, localToday, PAYMENT_MODES } from "@/lib/format";
+import { errMsg, inrExact, localToday, money, PAYMENT_MODES } from "@/lib/format";
 import { workAmounts, type PayableWork } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -62,7 +62,7 @@ export function PaymentDialog({ work, onDone }: { work: PayableWork & { id: stri
     >
       <DialogTrigger asChild>
         <Button size="sm" variant={totals.ready > 0 ? "default" : "outline"}>
-          {totals.ready > 0 ? "Record payment" : "Give advance"}
+          {totals.ready > 0 ? `Pay ${money(totals.ready)}` : "Give advance"}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[92vh] overflow-y-auto">
@@ -213,7 +213,7 @@ export function StagePaymentDialog({ stage, onDone }: { stage: StagePayment; onD
   return (
     <Dialog open={open} onOpenChange={openDialog}>
       <DialogTrigger asChild>
-        <Button size="sm">Pay ready amount</Button>
+        <Button size="sm" variant="outline">Pay {money(ready)}</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[92vh] overflow-y-auto">
         <DialogHeader>

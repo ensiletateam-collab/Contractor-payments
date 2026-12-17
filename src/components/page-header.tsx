@@ -86,6 +86,7 @@ const WORK_STATUS: Record<string, [label: string, style: string]> = {
   ready_to_pay: ["Ready to pay", "border-info/30 bg-info/10 text-info"],
   partially_paid: ["Partially paid", "border-info/30 bg-info/10 text-info"],
   fully_paid: ["Fully paid", "border-success/30 bg-success/10 text-success"],
+  sent_back: ["Sent back", "border-destructive/40 bg-destructive/10 text-destructive"],
   verified: ["Verified", "border-success/30 bg-success/10 text-success"],
 };
 

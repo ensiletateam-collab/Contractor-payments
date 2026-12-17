@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Briefcase, CircleDollarSign, Clock3, HandCoins, Scale, Search, Wallet } from "lucide-react";
-import { Empty, PageHeader, Panel, ProgressBar, Stat } from "@/components/page-header";
+import { Briefcase, CircleDollarSign, Clock3, Scale, Search } from "lucide-react";
+import { Empty, PageHeader, Panel, Stat } from "@/components/page-header";
+import { PayExplanation, PaySplit } from "@/components/pay-breakdown";
 import { PaymentDialog } from "@/components/payment-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMe } from "@/hooks/use-me";
-import { errMsg, fmtDate, inr } from "@/lib/format";
+import { errMsg, fmtDate, inr, money } from "@/lib/format";
 import { summarize, useWorksFull, workAmounts } from "@/lib/queries";
+import { stagePay, waitingAmount, wholeWorkStage } from "@/lib/stage-pay";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/accounts")({
@@ -34,10 +36,10 @@ function Accounts() {
     () => works
       .map((work) => {
         const amounts = workAmounts(work);
-        return { work, amounts, completed: amounts.contract > 0 && amounts.balance <= 0 };
+        return { work, amounts, waiting: waitingAmount(work), completed: amounts.contract > 0 && amounts.balance <= 0 };
       })
-      // Work that can be paid now comes first.
-      .sort((a, b) => b.amounts.ready - a.amounts.ready || b.amounts.balance - a.amounts.balance),
+      // Work that can be paid now comes first, then work waiting for verification.
+      .sort((a, b) => b.amounts.ready - a.amounts.ready || b.waiting - a.waiting || b.amounts.balance - a.amounts.balance),
     [works],
   );
   const counts: Record<Tab, number> = {
@@ -57,15 +59,13 @@ function Accounts() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Work payments" subtitle="Amounts are calculated from the quantity completed and verified on site." />
+      <PageHeader title="Work payments" subtitle="How much to pay for the work completed on site" />
 
-      <section aria-label="Payment summary" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Stat label="Contract value" value={inr(totals.contract)} icon={Briefcase} />
-        <Stat label="Earned from verified work" value={inr(totals.earned)} tone="info" icon={Wallet} />
+      <section aria-label="Payment summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Pay now" value={inr(totals.ready)} icon={Clock3} />
+        <Stat label="Waiting for verification" value={inr(rows.reduce((sum, row) => sum + row.waiting, 0))} icon={Briefcase} />
         <Stat label="Paid" value={inr(totals.paid)} tone="success" icon={CircleDollarSign} />
-        <Stat label="To pay now" value={inr(totals.ready)} tone="warning" icon={Clock3} />
-        <Stat label="Advance not yet earned" value={inr(totals.openAdvance)} icon={HandCoins} />
-        <Stat label="Pending balance" value={inr(totals.balance)} icon={Scale} />
+        <Stat label="Contract balance" value={inr(totals.balance)} icon={Scale} />
       </section>
 
       <Panel>
@@ -100,57 +100,56 @@ function Accounts() {
             {needle ? "No matching work." : tab === "completed" ? "No work is fully paid yet." : tab === "pending" ? "No payments are pending." : "No contractor work has been added yet."}
           </p>
         ) : (
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[1040px] text-sm">
-              <thead className="bg-muted text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-5 py-3 font-medium">Work</th>
-                  <th className="w-52 px-4 py-3 font-medium">Verified work</th>
-                  <th className="px-4 py-3 text-right font-medium">Contract</th>
-                  <th className="px-4 py-3 text-right font-medium">Earned</th>
-                  <th className="px-4 py-3 text-right font-medium">Paid</th>
-                  <th className="px-4 py-3 text-right font-medium">To pay now</th>
-                  <th className="px-4 py-3 text-right font-medium">Pending balance</th>
-                  <th className="px-5 py-3"><span className="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {visible.map(({ work, amounts }) => {
-                  const verified = Number(work.verified_quantity ?? 0);
-                  const reported = work.reported_quantity == null ? null : Number(work.reported_quantity);
-                  return (
-                    <tr key={work.id} className="align-top hover:bg-muted/40">
-                      <td className="px-5 py-4">
-                        <Link to="/works/$workId" params={{ workId: work.id }} className="font-medium hover:text-primary hover:underline">{work.title}</Link>
-                        <p className="mt-0.5 text-xs text-muted-foreground">{work.projects?.name} · {work.contractors?.name}</p>
-                      </td>
-                      <td className="px-4 py-4">
-                        <ProgressBar label={`${work.title} verified work`} value={amounts.contract > 0 ? (amounts.earned / amounts.contract) * 100 : 0} />
-                        {work.quantity != null && <p className="num mt-1 text-xs text-muted-foreground">{verified} of {Number(work.quantity)} {work.unit}</p>}
-                        {reported != null && reported !== verified && (
-                          <Link to="/works/$workId" params={{ workId: work.id }} className="num mt-1 block text-xs font-medium text-info hover:underline">
-                            {reported} {work.unit} reported, not verified
-                          </Link>
-                        )}
-                      </td>
-                      <td className="num px-4 py-4 text-right">{inr(amounts.contract)}</td>
-                      <td className="num px-4 py-4 text-right">{inr(amounts.earned)}</td>
-                      <td className="num px-4 py-4 text-right">
-                        <span className="text-success">{inr(amounts.paid)}</span>
-                        {Number(work.advance_amount) > 0 && <p className="mt-0.5 whitespace-nowrap text-xs text-muted-foreground">Advance {inr(work.advance_amount)}</p>}
-                        {work.last_paid_on && <p className="mt-0.5 whitespace-nowrap text-xs text-muted-foreground">Last {fmtDate(work.last_paid_on)}</p>}
-                      </td>
-                      <td className="num px-4 py-4 text-right font-semibold">{inr(amounts.ready)}</td>
-                      <td className="num px-4 py-4 text-right">{inr(amounts.balance)}</td>
-                      <td className="px-5 py-3 text-right">
-                        {me.canPay && <PaymentDialog work={work} onDone={() => void qc.invalidateQueries()} />}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-border">
+            {visible.map(({ work, amounts, waiting }) => {
+              const all = work.stages.length ? work.stages : [{ ...wholeWorkStage(work), id: work.id, name: "Whole work" }];
+              // Only stages where something has to be done; the rest is on the work page.
+              const active = all.filter((stage) => {
+                const pay = stagePay(stage);
+                return pay.ready > 0 || pay.waiting > 0;
+              });
+              return (
+                <li key={work.id} className="grid gap-4 p-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+                  <div className="min-w-0 space-y-3">
+                    <div>
+                      <Link to="/works/$workId" params={{ workId: work.id }} className="font-medium hover:text-primary hover:underline">{work.title}</Link>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{work.projects?.name} · {work.contractors?.name}</p>
+                    </div>
+                    {active.map((stage) => (
+                      <div key={stage.id}>
+                        <p className="text-xs font-medium text-muted-foreground">{stage.name}</p>
+                        <PayExplanation
+                          stage={stage}
+                          unit={work.unit}
+                          workRate={Number(work.quantity) > 0 ? amounts.contract / Number(work.quantity) : 0}
+                        />
+                      </div>
+                    ))}
+                    {active.length === 0 && (
+                      <p className="text-sm text-muted-foreground">{amounts.balance <= 0 ? "Fully paid." : "Nothing to pay until more work is reported."}</p>
+                    )}
+                  </div>
+                  <div className="space-y-3">
+                    <PaySplit paid={amounts.paid} ready={amounts.ready} later={Math.max(0, amounts.balance - amounts.ready)} />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="num text-xs text-muted-foreground">
+                        Contract {money(amounts.contract)}
+                        {waiting > 0 && <> · {money(waiting)} waiting for verification</>}
+                        {amounts.openAdvance > 0 && <> · {money(amounts.openAdvance)} advance to deduct</>}
+                        {work.last_paid_on && <> · Last paid {fmtDate(work.last_paid_on)}</>}
+                      </p>
+                      {waiting > 0 && me.canVerify && (
+                        <Button size="sm" variant="outline" asChild>
+                          <Link to="/works/$workId" params={{ workId: work.id }}>Review quantity</Link>
+                        </Button>
+                      )}
+                      {me.canPay && <PaymentDialog work={work} onDone={() => void qc.invalidateQueries()} />}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </Panel>
     </div>

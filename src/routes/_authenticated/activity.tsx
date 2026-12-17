@@ -1,21 +1,25 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Search } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { Empty, InitialsAvatar, PageHeader, Panel } from "@/components/page-header";
+import type { Database } from "@/integrations/supabase/types";
+import { Empty, PageHeader, Panel } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMe } from "@/hooks/use-me";
-import { ASSIGNABLE_ROLES, errMsg, ROLE_LABELS, type AppRole } from "@/lib/format";
+import { downloadExcel, printTable } from "@/lib/export-table";
+import { ASSIGNABLE_ROLES, errMsg, fmtDate, localToday, ROLE_LABELS, type AppRole } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/activity")({
   head: () => ({ meta: [{ title: "Activity — Contractor payments" }] }),
   component: ActivityPage,
 });
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 20;
+const EXPORT_BATCH = 1000;
 const TYPES: Record<string, string> = {
   payment: "Payments",
   progress: "Site progress",
@@ -28,74 +32,165 @@ const TYPES: Record<string, string> = {
   user: "User accounts",
 };
 
+type Entry = Database["public"]["Tables"]["activity_log"]["Row"];
+
 const show = (value: unknown) =>
   value == null || value === "" ? "empty" : typeof value === "object" ? JSON.stringify(value) : String(value);
+const roleName = (role: string | null) => (role ? (ROLE_LABELS[role as AppRole] ?? role) : "");
+const timeOf = (entry: Entry) =>
+  new Date(entry.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+const changesOf = (entry: Entry) =>
+  entry.action === "updated"
+    ? Object.entries((entry.details ?? {}) as Record<string, { old: unknown; new: unknown }>).map(
+        ([field, change]) => `${field.replaceAll("_", " ")}: ${show(change.old)} → ${show(change.new)}`,
+      )
+    : [];
 
 function ActivityPage() {
   const me = useMe();
-  const [role, setRole] = useState("all");
-  const [type, setType] = useState("all");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [search, setSearch] = useState("");
-  const { data, error, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ["activity", role, type, from, to, search],
+  const [filters, setFilters] = useState({ role: "all", type: "all", from: "", to: "", search: "" });
+  const [page, setPage] = useState(0);
+  const { role, type, from, to, search } = filters;
+
+  function change(next: Partial<typeof filters>) {
+    setFilters((current) => ({ ...current, ...next }));
+    setPage(0);
+  }
+
+  async function load(start: number, size: number) {
+    let query = supabase
+      .from("activity_log")
+      .select("*", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(start, start + size - 1);
+    if (role !== "all") query = query.eq("actor_role", role);
+    if (type !== "all") query = query.eq("entity", type);
+    // Dates are chosen in the viewer's own time zone.
+    if (from) query = query.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
+    if (to) query = query.lte("created_at", new Date(`${to}T23:59:59.999`).toISOString());
+    // Escape LIKE wildcards so the text is matched as typed.
+    if (search.trim()) query = query.ilike("summary", `%${search.trim().replace(/[\\%_]/g, "\\$&")}%`);
+    const { data, error, count } = await query;
+    if (error) throw error;
+    return { entries: data ?? [], count: count ?? 0 };
+  }
+
+  const { data, error, isLoading } = useQuery({
+    queryKey: ["activity", filters, page],
     enabled: me.canSeeActivity,
     placeholderData: keepPreviousData,
-    initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => {
-      let query = supabase.from("activity_log").select("*").order("created_at", { ascending: false }).limit(PAGE_SIZE);
-      if (role !== "all") query = query.eq("actor_role", role);
-      if (type !== "all") query = query.eq("entity", type);
-      // Dates are chosen in the viewer's own time zone.
-      if (from) query = query.gte("created_at", new Date(`${from}T00:00:00`).toISOString());
-      if (to) query = query.lte("created_at", new Date(`${to}T23:59:59.999`).toISOString());
-      // Escape LIKE wildcards so the text is matched as typed.
-      if (search.trim()) query = query.ilike("summary", `%${search.trim().replace(/[\\%_]/g, "\\$&")}%`);
-      if (pageParam) query = query.lt("created_at", pageParam);
-      const { data: rows, error: queryError } = await query;
-      if (queryError) throw queryError;
-      return rows ?? [];
-    },
-    getNextPageParam: (last) => (last.length === PAGE_SIZE ? (last.at(-1)?.created_at ?? null) : null),
+    queryFn: () => load(page * PAGE_SIZE, PAGE_SIZE),
   });
 
+  const exporting = useMutation({
+    mutationFn: async (format: "excel" | "pdf") => {
+      const entries: Entry[] = [];
+      for (;;) {
+        const batch = await load(entries.length, EXPORT_BATCH);
+        entries.push(...batch.entries);
+        if (!batch.entries.length || entries.length >= batch.count) break;
+      }
+      const headings = ["Date", "Time", "Activity", "Changes", "Project", "Done by", "Role"];
+      const rows = entries.map((entry) => [
+        fmtDate(entry.created_at),
+        timeOf(entry),
+        entry.summary,
+        changesOf(entry).join("; "),
+        entry.project_name ?? "",
+        entry.actor_name ?? "System",
+        roleName(entry.actor_role),
+      ]);
+      if (format === "excel") return downloadExcel(`activity-${localToday()}.xlsx`, "Activity", headings, rows);
+      const details = [
+        from || to ? `${from ? fmtDate(from) : "Start"} to ${to ? fmtDate(to) : "today"}` : "All dates",
+        role !== "all" && roleName(role),
+        type !== "all" && TYPES[type],
+        search.trim() && `Search: ${search.trim()}`,
+        `${rows.length} entries`,
+      ];
+      printTable(`Activity ${localToday()}`, details.filter(Boolean).join(" · "), headings, rows);
+    },
+    onError: (cause) => toast.error(errMsg(cause)),
+  });
+
+  if (me.isLoading) return <Empty>Loading activity…</Empty>;
   if (!me.canSeeActivity) return <Empty>Only Head of Operations and Super Admins can view activity.</Empty>;
 
-  const entries = data?.pages.flat() ?? [];
-  const days = new Map<string, typeof entries>();
-  for (const entry of entries) {
-    const day = new Date(entry.created_at).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-    days.set(day, [...(days.get(day) ?? []), entry]);
-  }
+  const entries = data?.entries ?? [];
+  const count = data?.count ?? 0;
+  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const filtered = role !== "all" || type !== "all" || Boolean(from || to || search);
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Activity" subtitle="Everything added, changed, verified or paid by your team." />
+      <PageHeader
+        title="Activity"
+        subtitle="Everything added, changed, verified or paid by your team."
+        actions={
+          <>
+            <Button variant="outline" disabled={!count || exporting.isPending} onClick={() => exporting.mutate("excel")}>
+              <FileSpreadsheet className="mr-1 h-4 w-4" /> Excel
+            </Button>
+            <Button variant="outline" disabled={!count || exporting.isPending} onClick={() => exporting.mutate("pdf")}>
+              <FileText className="mr-1 h-4 w-4" /> PDF
+            </Button>
+          </>
+        }
+      />
 
       <Panel>
         <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="relative sm:col-span-2 lg:col-span-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Search activity" className="pl-9" placeholder="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <Input
+              aria-label="Search activity"
+              className="pl-9"
+              placeholder="Search"
+              value={search}
+              onChange={(event) => change({ search: event.target.value })}
+            />
           </div>
-          <Select value={role} onValueChange={setRole}>
-            <SelectTrigger aria-label="Filter by role"><SelectValue /></SelectTrigger>
+          <Select value={role} onValueChange={(value) => change({ role: value })}>
+            <SelectTrigger aria-label="Filter by role">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All roles</SelectItem>
-              {ASSIGNABLE_ROLES.map((value) => <SelectItem key={value} value={value}>{ROLE_LABELS[value]}</SelectItem>)}
+              {ASSIGNABLE_ROLES.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {ROLE_LABELS[value]}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
-          <Select value={type} onValueChange={setType}>
-            <SelectTrigger aria-label="Filter by type"><SelectValue /></SelectTrigger>
+          <Select value={type} onValueChange={(value) => change({ type: value })}>
+            <SelectTrigger aria-label="Filter by type">
+              <SelectValue />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All activity</SelectItem>
-              {Object.entries(TYPES).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+              {Object.entries(TYPES).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
-          <Input aria-label="From date" type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
-          <Input aria-label="To date" type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
+          <Input
+            aria-label="From date"
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(event) => change({ from: event.target.value })}
+          />
+          <Input
+            aria-label="To date"
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(event) => change({ to: event.target.value })}
+          />
         </div>
       </Panel>
 
@@ -104,51 +199,71 @@ function ActivityPage() {
       ) : error ? (
         <Empty>Activity could not be loaded: {errMsg(error)}</Empty>
       ) : entries.length === 0 ? (
-        <Empty>{filtered ? "No activity matches these filters." : "No activity yet. New updates will appear here."}</Empty>
+        <Empty>
+          {filtered ? "No activity matches these filters." : "No activity yet. New updates will appear here."}
+        </Empty>
       ) : (
-        [...days.entries()].map(([day, items]) => (
-          <Panel key={day} title={day}>
-            <ul className="divide-y divide-border">
-              {items.map((entry) => {
-                const changes = entry.action === "updated" ? Object.entries((entry.details ?? {}) as Record<string, { old: unknown; new: unknown }>) : [];
-                return (
-                  <li key={entry.id} className="flex gap-3 px-4 py-4 text-sm sm:px-5">
-                    <InitialsAvatar name={entry.actor_name ?? "System"} />
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words font-medium">
-                        {entry.work_id && entry.action !== "deleted" ? (
-                          <Link to="/works/$workId" params={{ workId: entry.work_id }} className="hover:text-primary hover:underline">{entry.summary}</Link>
-                        ) : entry.summary}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        {entry.actor_name ?? "System"}
-                        {entry.actor_role && ` · ${ROLE_LABELS[entry.actor_role as AppRole] ?? entry.actor_role}`}
-                        {entry.project_name && ` · ${entry.project_name}`}
-                      </p>
-                      {changes.length > 0 && (
-                        <ul className="mt-2 space-y-0.5 text-xs">
-                          {changes.map(([field, change]) => (
-                            <li key={field} className="break-words">
-                              <span className="text-muted-foreground">{field.replaceAll("_", " ")}:</span> {show(change.old)} → {show(change.new)}
+        <Panel>
+          <ul className="divide-y divide-border text-sm">
+            {entries.map((entry) => {
+              const changes = changesOf(entry);
+              return (
+                <li
+                  key={entry.id}
+                  className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 md:grid-cols-[9.5rem_minmax(0,1fr)_13rem] sm:px-5"
+                >
+                  <time dateTime={entry.created_at} className="text-xs leading-5 text-muted-foreground">
+                    {fmtDate(entry.created_at)}, {timeOf(entry)}
+                  </time>
+                  <div className="min-w-0">
+                    <p className="line-clamp-2 break-words" title={entry.summary}>
+                      {entry.work_id && entry.action !== "deleted" ? (
+                        <Link
+                          to="/works/$workId"
+                          params={{ workId: entry.work_id }}
+                          className="hover:text-primary hover:underline"
+                        >
+                          {entry.summary}
+                        </Link>
+                      ) : (
+                        entry.summary
+                      )}
+                    </p>
+                    {changes.length > 0 && (
+                      <details className="text-xs text-muted-foreground">
+                        <summary className="w-fit cursor-pointer hover:text-foreground">What changed</summary>
+                        <ul className="mt-1 space-y-0.5">
+                          {changes.map((text) => (
+                            <li key={text} className="break-words">
+                              {text}
                             </li>
                           ))}
                         </ul>
-                      )}
-                    </div>
-                    <time dateTime={entry.created_at} className="shrink-0 text-xs text-muted-foreground">
-                      {new Date(entry.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-                    </time>
-                  </li>
-                );
-              })}
-            </ul>
-          </Panel>
-        ))
-      )}
-      {hasNextPage && (
-        <div className="text-center">
-          <Button variant="outline" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>{isFetchingNextPage ? "Loading…" : "Load older activity"}</Button>
-        </div>
+                      </details>
+                    )}
+                  </div>
+                  <p className="min-w-0 truncate text-xs leading-5 text-muted-foreground">
+                    <span className="text-foreground">{entry.actor_name ?? "System"}</span>
+                    {entry.project_name && ` · ${entry.project_name}`}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm sm:px-5">
+            <p className="text-muted-foreground">
+              {page * PAGE_SIZE + 1}–{page * PAGE_SIZE + entries.length} of {count}
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
+                <ChevronLeft className="mr-1 h-4 w-4" /> Newer
+              </Button>
+              <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
+                Older <ChevronRight className="ml-1 h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </Panel>
       )}
     </div>
   );

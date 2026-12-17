@@ -10,13 +10,14 @@ import { useProfiles, workAmounts } from "@/lib/queries";
 import { PaymentActions, ProgressActions, WorkActions } from "@/components/admin-actions";
 import { PoDetails } from "@/components/po-details";
 import type { PurchaseOrder } from "@/lib/po-import";
-import { PaymentDialog, PaymentTypeBadge } from "@/components/payment-dialog";
+import { PaymentDialog, PaymentTypeBadge, StagePaymentDialog } from "@/components/payment-dialog";
 import { ACTION_LABELS, errMsg, fmtDate, fmtDateTime, inr, inrExact, localToday, PAYMENT_MODES, type StageStatus } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -53,6 +54,13 @@ type Stage = {
   amount_type: "fixed" | "percent" | null;
   amount_value: number | null;
   amount: number | null;
+  target_quantity: number | null;
+  reported_quantity: number;
+  verified_quantity: number;
+  progress_percent: number;
+  earned_amount: number | null;
+  paid_amount: number | null;
+  ready_to_pay: number | null;
   status: StageStatus;
   checklist_items: Item[];
   remarks: StageRemark[];
@@ -173,6 +181,8 @@ function WorkPage() {
     <StageCard
       key={stage.id}
       stage={stage}
+      unit={work.unit}
+      logs={progressLogs.filter((log) => (log as { stage_id?: string }).stage_id === stage.id)}
       names={names}
       onChange={refresh}
       contract={Number(work.contract_amount ?? 0)}
@@ -258,7 +268,9 @@ function WorkPage() {
             className="mt-6"
             title="Purchase order and verified progress"
             description={
-              rate > 0
+              stages.length > 0
+                ? `${verifiedQuantity} ${work.unit ?? "units"} verified across stage updates. Earned amounts are calculated separately for each stage from its verified quantity.`
+                : rate > 0
                 ? `${verifiedQuantity} ${work.unit ?? "units"} verified × ${inrExact(rate)} = ${inrExact(amounts.earned)} earned${work.po_details ? " (rate from the PO grand total)" : ""}`
                 : "Earned amount follows the verified completion percentage"
             }
@@ -387,7 +399,7 @@ function SupervisorProgress({
   const [files, setFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [saving, setSaving] = useState(false);
-  const latest = Number(logs[0]?.completed_quantity ?? 0);
+  const latest = Math.max(0, ...logs.map((log) => Number(log.completed_quantity ?? 0)));
   const total = Number(work.quantity ?? 0);
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
@@ -536,6 +548,7 @@ function ProgressHistory({
                 ? `${log.completed_quantity} ${unit ?? ""} completed`
                 : `${log.progress_percent}% completed`}
             </p>
+            {log.stage_name && <p className="text-xs font-medium text-primary">Stage: {log.stage_name}</p>}
             <p className="mt-0.5 break-words">{log.notes}</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {fmtDate(log.progress_date)} · {names?.get(log.created_by) ?? "Site team"}
@@ -631,13 +644,130 @@ function SiteStageStatus({ stage }: { stage: Stage }) {
   return <span className={`rounded-sm border px-2 py-0.5 text-xs font-medium ${style}`}>{label}</span>;
 }
 
+function StageQuantityDialog({
+  stage,
+  unit,
+  logs,
+  onDone,
+}: {
+  stage: Stage;
+  unit: string | null;
+  logs: any[];
+  onDone: () => void;
+}) {
+  const latest = Math.max(Number(stage.reported_quantity ?? 0), ...logs.map((log) => Number(log.completed_quantity ?? 0)));
+  const target = Number(stage.target_quantity ?? 0);
+  const [open, setOpen] = useState(false);
+  const [quantity, setQuantity] = useState(String(latest));
+  const [date, setDate] = useState(localToday);
+  const [remarks, setRemarks] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const entered = Number(quantity || 0);
+
+  function openDialog(next: boolean) {
+    setOpen(next);
+    if (next) {
+      setQuantity(String(latest));
+      setDate(localToday());
+      setRemarks("");
+      setFiles([]);
+    }
+  }
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!Number.isFinite(entered) || entered < latest || (target > 0 && entered > target)) {
+      toast.error(`Enter a cumulative quantity between ${latest} and ${target || "the stage target"}.`);
+      return;
+    }
+    setSaving(true);
+    try {
+      const paths: string[] = [];
+      for (const file of files) {
+        const path = `progress/${stage.work_id}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
+        const upload = await supabase.storage.from("contractor-po-documents").upload(path, file, { upsert: false });
+        if (upload.error) throw upload.error;
+        paths.push(path);
+      }
+      const { error } = await supabase.from("work_progress_logs").insert({
+        work_id: stage.work_id,
+        stage_id: stage.id,
+        progress_percent: percentOf(entered, target),
+        completed_quantity: entered,
+        progress_date: date,
+        notes: remarks.trim(),
+        photo_paths: paths,
+      });
+      if (error) throw error;
+      toast.success(`${stage.name} progress update saved`);
+      setOpen(false);
+      setFileInputKey((key) => key + 1);
+      onDone();
+    } catch (cause) {
+      toast.error(errMsg(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={openDialog}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline"><Plus className="mr-1.5 h-4 w-4" /> Update quantity</Button>
+      </DialogTrigger>
+      <DialogContent className="left-auto right-0 top-0 h-screen max-h-screen max-w-md translate-x-0 translate-y-0 overflow-y-auto rounded-none border-l sm:rounded-l-xl">
+        <DialogHeader>
+          <DialogTitle>Update {stage.name}</DialogTitle>
+          <DialogDescription>Enter the cumulative quantity completed so far. This update is saved only for this stage.</DialogDescription>
+        </DialogHeader>
+        <div className="rounded-lg border border-border bg-muted/40 p-4">
+          <ProgressBar label="Stage completion" value={percentOf(latest, target)} />
+          <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+            <div><dt className="text-muted-foreground">Target</dt><dd className="num font-semibold">{target} {unit}</dd></div>
+            <div><dt className="text-muted-foreground">Completed</dt><dd className="num font-semibold">{latest} {unit}</dd></div>
+            <div><dt className="text-muted-foreground">Remaining</dt><dd className="num font-semibold">{Math.max(0, target - latest)} {unit}</dd></div>
+          </dl>
+        </div>
+        <form onSubmit={(event) => void save(event)} className="grid gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor={`stage-quantity-${stage.id}`}>Total completed{unit ? ` (${unit})` : ""}</Label>
+            <Input id={`stage-quantity-${stage.id}`} type="number" inputMode="decimal" min={latest} max={target || undefined} step="0.001" value={quantity} onChange={(event) => setQuantity(event.target.value)} required />
+            {target > 0 && <p className="text-xs text-muted-foreground">This update represents {percentOf(entered, target)}% of the stage.</p>}
+          </div>
+          <div className="grid gap-2"><Label htmlFor={`stage-date-${stage.id}`}>Date</Label><Input id={`stage-date-${stage.id}`} type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div>
+          <div className="grid gap-2">
+            <Label htmlFor={`stage-remarks-${stage.id}`}>Completion remarks</Label>
+            <Textarea id={`stage-remarks-${stage.id}`} rows={4} value={remarks} onChange={(event) => setRemarks(event.target.value)} placeholder="For example, framework completed in the living room" required />
+          </div>
+          <div className="grid gap-2"><Label htmlFor={`stage-photos-${stage.id}`} className="flex items-center gap-1.5"><Camera className="h-4 w-4" /> Progress photos (optional)</Label><Input key={fileInputKey} id={`stage-photos-${stage.id}`} type="file" accept="image/*" multiple onChange={(event) => setFiles(Array.from(event.target.files ?? []))} /></div>
+          <Button type="submit" disabled={saving || !remarks.trim() || entered < latest || (target > 0 && entered > target)}>{saving ? "Saving…" : "Save stage update"}</Button>
+        </form>
+        {logs.length > 0 && (
+          <div className="border-t border-border pt-4">
+            <h3 className="text-sm font-semibold">Previous stage updates</h3>
+            <ul className="mt-2 space-y-2 text-sm">
+              {logs.slice(0, 5).map((log) => <li key={log.id} className="rounded-md bg-muted/40 p-3"><div className="flex justify-between gap-3"><span className="num font-medium">{log.completed_quantity} {unit}</span><span className="text-xs text-muted-foreground">{fmtDate(log.progress_date)}</span></div><p className="mt-1 text-muted-foreground">{log.notes}</p></li>)}
+            </ul>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function StageCard({
   stage: s,
+  unit,
+  logs,
   names,
   onChange,
   contract,
 }: {
   stage: Stage;
+  unit: string | null;
+  logs: any[];
   names: Map<string, string> | undefined;
   onChange: () => void;
   contract: number;
@@ -684,6 +814,21 @@ function StageCard({
           <SiteStageStatus stage={s} />
         )}
       </div>
+      <div className="space-y-4 border-b border-border bg-muted/20 p-4">
+        <ProgressBar label={`Quantity completion · ${s.reported_quantity} / ${s.target_quantity ?? "—"} ${unit ?? ""}`} value={s.progress_percent} />
+        <div className="grid gap-3 text-sm sm:grid-cols-3">
+          <div><span className="text-muted-foreground">Target</span><div className="num font-semibold">{s.target_quantity ?? "—"} {unit}</div></div>
+          <div><span className="text-muted-foreground">Reported</span><div className="num font-semibold">{s.reported_quantity} {unit}</div></div>
+          <div><span className="text-muted-foreground">Remaining</span><div className="num font-semibold">{Math.max(0, Number(s.target_quantity ?? 0) - Number(s.reported_quantity ?? 0))} {unit}</div></div>
+        </div>
+        {me.canSeeFinancial && (
+          <div className="grid gap-3 border-t border-border pt-3 text-sm sm:grid-cols-3">
+            <div><span className="text-muted-foreground">Earned</span><div className="num font-semibold">{inr(s.earned_amount)}</div></div>
+            <div><span className="text-muted-foreground">Paid</span><div className="num font-semibold">{inr(s.paid_amount)}</div></div>
+            <div><span className="text-muted-foreground">Ready to pay</span><div className="num font-semibold text-warning-foreground">{inr(s.ready_to_pay)}</div></div>
+          </div>
+        )}
+      </div>
       <div className="space-y-1 p-4">
         {items.length === 0 && (
           <p className="text-sm text-muted-foreground">No checklist conditions for this stage.</p>
@@ -691,9 +836,9 @@ function StageCard({
         {items.map((i) => (
           <div
             key={i.id}
-            className="grid grid-cols-[1fr_auto_auto] items-center gap-3 rounded-sm px-2 py-1.5"
+            className="flex items-center gap-3 rounded-sm px-2 py-1.5"
           >
-            <div className="text-sm">
+            <div className="min-w-0 flex-1 text-sm">
               {i.label}
               {!i.mandatory && <span className="ml-2 text-xs text-muted-foreground">Optional</span>}
               {i.verified && (
@@ -720,9 +865,11 @@ function StageCard({
             </label>
             {me.canManage && !frozen && (
               <button
-                onClick={() => void removeItem(i.id)}
+                onClick={() => {
+                  if (confirm(`Delete "${i.label}" from this stage?`)) void removeItem(i.id);
+                }}
                 className="text-muted-foreground hover:text-destructive"
-                aria-label="Remove condition"
+                aria-label={`Delete ${i.label}`}
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -732,6 +879,8 @@ function StageCard({
       </div>
       <StageRemarks stageId={s.id} remarks={s.remarks} names={names} onChange={onChange} />
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/50 p-3 empty:hidden">
+        {me.isSiteSupervisor && <StageQuantityDialog stage={s} unit={unit} logs={logs} onDone={onChange} />}
+        {me.canPay && <StagePaymentDialog stage={s} onDone={onChange} />}
         {s.status === "eligible" && me.canApprove && (
           <Button
             size="sm"
@@ -896,6 +1045,7 @@ function StageDialog({
 }
 
 function Activity({ workId, names }: { workId: string; names: Map<string, string> | undefined }) {
+  const [showAll, setShowAll] = useState(false);
   const { data = [] } = useQuery({
     queryKey: ["events", workId],
     queryFn: async () => {
@@ -913,9 +1063,10 @@ function Activity({ workId, names }: { workId: string; names: Map<string, string
       return data ?? [];
     },
   });
+  const shown = showAll ? data : data.slice(0, 5);
   return data.length ? (
     <div className="rounded-md border border-border bg-card">
-      {data.map((event) => (
+      {shown.map((event) => (
         <div
           key={event.id}
           className="flex flex-wrap gap-3 border-b border-border px-4 py-2 text-sm last:border-0"
@@ -928,6 +1079,16 @@ function Activity({ workId, names }: { workId: string; names: Map<string, string
           </span>
         </div>
       ))}
+      {data.length > 5 && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full rounded-t-none"
+          onClick={() => setShowAll(!showAll)}
+        >
+          {showAll ? "Show less" : `Show all ${data.length}`}
+        </Button>
+      )}
     </div>
   ) : (
     <Empty>No activity yet.</Empty>

@@ -33,7 +33,20 @@ export type WorkFull = {
   paid_amount?: number;
   advance_amount?: number;
   last_paid_on?: string | null;
-  stages: { id: string; seq: number; name: string; amount?: number | null; status: StageStatus }[];
+  stages: {
+    id: string;
+    seq: number;
+    name: string;
+    amount?: number | null;
+    status: StageStatus;
+    target_quantity?: number | null;
+    reported_quantity?: number;
+    verified_quantity?: number;
+    progress_percent?: number;
+    earned_amount?: number | null;
+    paid_amount?: number | null;
+    ready_to_pay?: number | null;
+  }[];
 };
 
 export function useWorksFull() {

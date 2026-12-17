@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { CategoryField, categoryFromForm } from "@/components/category-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,7 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { errMsg, inrExact, PAYMENT_MODES } from "@/lib/format";
-import { useCategories, useContractors } from "@/lib/queries";
+import { useContractors } from "@/lib/queries";
 
 // Corrections only Super Admins can make. The database checks the role again.
 
@@ -182,7 +183,6 @@ type EditableWork = {
 };
 
 export function WorkActions({ work, onDeleted }: { work: EditableWork; onDeleted: () => void }) {
-  const { data: categories = [] } = useCategories();
   const { data: contractors = [] } = useContractors();
   const paid = Number(work.paid_amount ?? 0);
   return (
@@ -190,11 +190,11 @@ export function WorkActions({ work, onDeleted }: { work: EditableWork; onDeleted
       <EditDialog
         title="Edit work"
         success="Work updated"
-        save={(form) =>
+        save={async (form) =>
           supabase.rpc("admin_update_work", {
             _work_id: work.id,
             _title: text(form, "title"),
-            _category_id: text(form, "category") || null,
+            _category_id: await categoryFromForm(form),
             _contractor_id: text(form, "contractor"),
             _quantity: Number(form.get("quantity")),
             _unit: text(form, "unit"),
@@ -206,21 +206,7 @@ export function WorkActions({ work, onDeleted }: { work: EditableWork; onDeleted
           <Input name="title" defaultValue={work.title} required />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Category">
-            <select
-              key={categories.length}
-              name="category"
-              defaultValue={work.category_id ?? ""}
-              className={selectClass}
-            >
-              <option value="">None</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <CategoryField defaultId={work.category_id} />
           <Field label="Contractor">
             <select
               key={contractors.length}

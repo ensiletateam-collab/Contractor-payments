@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { CategoryField, categoryFromForm } from "@/components/category-field";
 import { PoDetails } from "@/components/po-details";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,8 +72,9 @@ function WorkForm({ projectId, onCreated }: { projectId: string; onCreated: () =
   const contractorId = chosenContractor ?? matched?.id ?? "";
 
   const creating = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (form: FormData) => {
       if (!file || !po || !work) throw new Error("Attach the PO first.");
+      const categoryId = await categoryFromForm(form);
       const path = `po/${projectId}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
       const upload = await supabase.storage
         .from("contractor-po-documents")
@@ -80,7 +82,7 @@ function WorkForm({ projectId, onCreated }: { projectId: string; onCreated: () =
       if (upload.error) throw upload.error;
       const { data, error } = await supabase.rpc("create_work_from_po", {
         _project_id: projectId,
-        _category_id: categories.find((category) => category.name === po.category)?.id ?? null,
+        _category_id: categoryId,
         _contractor_id: contractorId,
         _title: title.trim(),
         _contract_amount: work.contractAmount,
@@ -114,7 +116,7 @@ function WorkForm({ projectId, onCreated }: { projectId: string; onCreated: () =
       className="grid min-w-0 gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !creating.isPending) creating.mutate();
+        if (ready && !creating.isPending) creating.mutate(new FormData(event.currentTarget));
       }}
     >
       <div className="grid gap-2">
@@ -171,6 +173,9 @@ function WorkForm({ projectId, onCreated }: { projectId: string; onCreated: () =
 
       {po && work && po.isPurchaseOrder && (
         <>
+          <CategoryField
+            defaultId={categories.find((category) => category.name === po.category)?.id ?? null}
+          />
           <div className="grid gap-2">
             <Label htmlFor="work-contractor">Contractor</Label>
             <select

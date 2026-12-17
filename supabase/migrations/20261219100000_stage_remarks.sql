@@ -1,4 +1,5 @@
--- Remarks under each stage, kept with the other stage events.
+-- Remarks under each stage, kept with the other stage events. Every department
+-- can write them. Safe to run again.
 
 create or replace function public.add_stage_remark(_stage_id uuid, _note text)
 returns void language plpgsql security definer set search_path = public as $$
@@ -8,8 +9,9 @@ begin
   from public.stages st join public.works w on w.id = st.work_id join public.projects p on p.id = w.project_id
   where st.id = _stage_id;
   if not found then raise exception 'Stage not found'; end if;
-  -- Head of Operations, or a supervisor assigned to the project.
-  if not public.can_record_progress(s.work_id) then raise exception 'You are not assigned to this project'; end if;
+  -- Same people who can open the work: supervisors only on assigned projects.
+  if not (public.can_record_progress(s.work_id)
+    or (public.is_member(auth.uid()) and not public.is_site_supervisor(auth.uid()))) then raise exception 'You are not assigned to this project'; end if;
   if coalesce(v_note, '') = '' then raise exception 'Enter a remark'; end if;
   if length(v_note) > 1000 then raise exception 'Keep the remark under 1000 characters'; end if;
   insert into public.stage_events(stage_id, action, note, actor) values (_stage_id, 'remark', v_note, auth.uid());

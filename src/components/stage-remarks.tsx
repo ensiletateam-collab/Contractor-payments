@@ -52,7 +52,6 @@ export function StageRemarks({
     onError,
   });
 
-  if (!remarks.length && !me.canCompleteWork) return null;
   const inputId = `remark-${stageId}`;
   return (
     <div className="space-y-3 border-t border-border p-4">
@@ -88,27 +87,25 @@ export function StageRemarks({
           ))}
         </ul>
       )}
-      {me.canCompleteWork && (
-        <form
-          className="flex flex-col gap-2 sm:flex-row sm:items-end"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (note.trim() && !add.isPending) add.mutate();
-          }}
-        >
-          <Textarea
-            id={inputId}
-            rows={2}
-            maxLength={1000}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder="For example, framework finished, waiting for boards"
-          />
-          <Button type="submit" variant="outline" disabled={!note.trim() || add.isPending}>
-            {add.isPending ? "Adding…" : "Add remark"}
-          </Button>
-        </form>
-      )}
+      <form
+        className="flex flex-col gap-2 sm:flex-row sm:items-end"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (note.trim() && !add.isPending) add.mutate();
+        }}
+      >
+        <Textarea
+          id={inputId}
+          rows={2}
+          maxLength={1000}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder="Write a message or update for this stage"
+        />
+        <Button type="submit" variant="outline" disabled={!note.trim() || add.isPending}>
+          {add.isPending ? "Adding…" : "Add remark"}
+        </Button>
+      </form>
     </div>
   );
 }

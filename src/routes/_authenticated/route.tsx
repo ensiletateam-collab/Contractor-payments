@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useMe } from "@/hooks/use-me";
 import { ROLE_LABELS, toAssignableRoles } from "@/lib/format";
 import { InitialsAvatar } from "@/components/page-header";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import {
   BarChart3,
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/_authenticated")({
   component: Shell,
 });
 
-type NavItem = { to: string; label: string; icon: LucideIcon; financial?: boolean; admin?: boolean };
+type NavItem = { to: string; label: string; icon: LucideIcon; financial?: boolean; activity?: boolean; admin?: boolean };
 const NAV: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Workspace",
@@ -53,7 +54,7 @@ const NAV: { heading: string; items: NavItem[] }[] = [
     heading: "Administration",
     items: [
       { to: "/setup", label: "Work categories", icon: Settings2, financial: true },
-      { to: "/activity", label: "Activity", icon: History, admin: true },
+      { to: "/activity", label: "Activity", icon: History, activity: true },
       { to: "/users", label: "Users & roles", icon: Users, admin: true },
     ],
   },
@@ -89,7 +90,7 @@ function Shell() {
 
   const groups = NAV.map((group) => ({
     ...group,
-    items: group.items.filter((item) => (!item.financial || me.canSeeFinancial) && (!item.admin || me.isAdmin)),
+    items: group.items.filter((item) => (!item.financial || me.canSeeFinancial) && (!item.activity || me.canSeeActivity) && (!item.admin || me.isAdmin)),
   })).filter((group) => group.items.length > 0);
   const displayName = me.data?.profile?.full_name || me.data?.user.email || "User";
   const roleLabel = toAssignableRoles(me.roles).map((role) => ROLE_LABELS[role]).join(", ");
@@ -97,11 +98,8 @@ function Shell() {
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
-        <div className="flex items-center gap-3 px-5 py-5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-            <HardHat className="h-4 w-4" />
-          </span>
-          <span className="whitespace-nowrap text-[15px] font-semibold text-sidebar-accent-foreground">Contractor payments</span>
+        <div className="px-5 py-5">
+          <Logo onDark />
         </div>
         <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 py-2">
           {groups.map((group) => (
@@ -137,8 +135,8 @@ function Shell() {
         <header className="bg-sidebar text-sidebar-foreground md:hidden">
           <div className="flex items-center justify-between gap-3 px-4 pt-3">
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-sidebar-accent-foreground">Contractor payments</div>
-              <div className="truncate text-xs opacity-70">{displayName} · {roleLabel}</div>
+              <Logo onDark className="h-8" />
+              <div className="mt-1 truncate text-xs opacity-70">{displayName} · {roleLabel}</div>
             </div>
             <button onClick={signOut} className="flex shrink-0 items-center gap-1.5 rounded-md p-2 text-xs"><LogOut className="h-4 w-4" /> Sign out</button>
           </div>

@@ -40,9 +40,11 @@ export function useMe() {
     canManage: isSuperAdmin || isHeadOperations || isPurchaser,
     canManageProjects: isSuperAdmin || isHeadOperations,
     canManageContractors: isSuperAdmin || isHeadOperations || isPurchaser || isAccountant,
-    canVerify: isSuperAdmin || isHeadOperations || isAccountant || isSiteSupervisor,
+    canCompleteWork: isSuperAdmin || isHeadOperations || isSiteSupervisor,
+    canVerify: isSuperAdmin || isHeadOperations,
     canApprove: isSuperAdmin || isHeadOperations,
     canPay: isSuperAdmin || isAccountant,
+    canSeeActivity: isSuperAdmin || isHeadOperations,
     canDeleteProject: isSuperAdmin,
     isAdmin: isSuperAdmin,
   };

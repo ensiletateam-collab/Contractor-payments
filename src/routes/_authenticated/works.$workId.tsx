@@ -152,6 +152,15 @@ function WorkPage() {
   const amounts = workAmounts(work);
   const rate = Number(work.quantity) > 0 ? amounts.contract / Number(work.quantity) : 0;
   const refresh = () => void qc.invalidateQueries();
+  const stageCards = stages.map((stage) => (
+    <StageCard
+      key={stage.id}
+      stage={stage}
+      names={names}
+      onChange={refresh}
+      contract={Number(work.contract_amount ?? 0)}
+    />
+  ));
   return (
     <div>
       <div className="mb-2 text-sm text-muted-foreground">
@@ -189,7 +198,20 @@ function WorkPage() {
         }
       />
       {!me.canSeeFinancial ? (
-        <SupervisorProgress work={work} logs={progressLogs} names={names} onDone={refresh} />
+        <div className="space-y-8">
+          {stages.length > 0 && (
+            <section>
+              <h2 className="text-lg font-semibold">Stages and work to complete</h2>
+              {me.isSiteSupervisor && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Mark each item done when it is finished, in any order. Head of Operations then verifies it.
+                </p>
+              )}
+              <div className="mt-4 space-y-4">{stageCards}</div>
+            </section>
+          )}
+          <SupervisorProgress work={work} logs={progressLogs} names={names} onDone={refresh} />
+        </div>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -210,7 +232,7 @@ function WorkPage() {
             title="Purchase order and verified progress"
             description={
               rate > 0
-                ? `${verifiedQuantity} ${work.unit ?? "units"} verified × ${inrExact(rate)} = ${inrExact(amounts.earned)} earned`
+                ? `${verifiedQuantity} ${work.unit ?? "units"} verified × ${inrExact(rate)} = ${inrExact(amounts.earned)} earned${work.po_details ? " (rate from the PO grand total)" : ""}`
                 : "Earned amount follows the verified completion percentage"
             }
             actions={<PoLink path={work.po_document_path} />}
@@ -243,7 +265,7 @@ function WorkPage() {
               unit={work.unit}
               logs={progressLogs}
               names={names}
-              canVerify={me.canApprove || me.isAccountant}
+              canVerify={me.canVerify}
               onDone={refresh}
             />
           </Panel>
@@ -279,17 +301,7 @@ function WorkPage() {
             )}
           </Panel>
           {stages.length > 0 && (
-            <div className="mt-8 space-y-4">
-              {stages.map((stage) => (
-                <StageCard
-                  key={stage.id}
-                  stage={stage}
-                  names={names}
-                  onChange={refresh}
-                  contract={Number(work.contract_amount ?? 0)}
-                />
-              ))}
-            </div>
+            <div className="mt-8 space-y-4">{stageCards}</div>
           )}
         </>
       )}
@@ -573,6 +585,20 @@ function PoLink({ path }: { path: string | null }) {
   );
 }
 
+/** Stage status in terms of site work, for people who cannot see payments. */
+function SiteStageStatus({ stage }: { stage: Stage }) {
+  const required = stage.checklist_items.filter((item) => item.mandatory);
+  const [label, style] =
+    stage.status === "rejected"
+      ? ["Sent back", "border-destructive/40 bg-destructive/10 text-destructive"]
+      : stage.status !== "pending"
+        ? ["Completed", "border-success/40 bg-success/15 text-success"]
+        : required.length > 0 && required.every((item) => item.completed)
+          ? ["Waiting for verification", "border-warning/50 bg-warning/20 text-warning-foreground"]
+          : [stage.checklist_items.some((item) => item.completed) ? "In progress" : "Not started", "border-border bg-muted text-muted-foreground"];
+  return <span className={`rounded-sm border px-2 py-0.5 text-xs font-medium ${style}`}>{label}</span>;
+}
+
 function StageCard({
   stage: s,
   names,
@@ -611,12 +637,20 @@ function StageCard({
         </div>
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{s.name}</div>
-          <div className="text-xs text-muted-foreground">
-            {s.amount_type === "percent" ? `${s.amount_value}% of contract` : "Fixed amount"}
-          </div>
+          {me.canSeeFinancial && (
+            <div className="text-xs text-muted-foreground">
+              {s.amount_type === "percent" ? `${s.amount_value}% of contract` : "Fixed amount"}
+            </div>
+          )}
         </div>
-        <div className="font-semibold">{inr(s.amount)}</div>
-        <StatusBadge status={s.status} />
+        {me.canSeeFinancial ? (
+          <>
+            <div className="font-semibold">{inr(s.amount)}</div>
+            <StatusBadge status={s.status} />
+          </>
+        ) : (
+          <SiteStageStatus stage={s} />
+        )}
       </div>
       <div className="space-y-1 p-4">
         {items.length === 0 && (
@@ -639,7 +673,7 @@ function StageCard({
             <label className="flex items-center gap-2 text-xs">
               <Checkbox
                 checked={i.completed}
-                disabled={!me.canVerify || frozen}
+                disabled={!me.canCompleteWork || frozen || (i.verified && !me.canVerify)}
                 onCheckedChange={(v) => void rpc("set_item_completed", i, !!v)}
               />
               Done

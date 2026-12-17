@@ -40,10 +40,10 @@ const po: PurchaseOrder = {
 };
 
 describe("buildWorkFromPo", () => {
-  it("uses the amount before GST and requires only conditions from the PO", () => {
+  it("uses the PO grand total and requires only conditions from the PO", () => {
     const work = buildWorkFromPo(po);
     expect(work).toMatchObject({
-      contractAmount: 105000,
+      contractAmount: 122850,
       quantity: 1000,
       unit: "SFT",
       problems: [],
@@ -60,8 +60,25 @@ describe("buildWorkFromPo", () => {
 
   it("tracks a PO with several items by percent", () => {
     expect(
-      buildWorkFromPo({ ...po, items: [po.items[0]!, po.items[0]!], subtotal: 210000 }),
+      buildWorkFromPo({
+        ...po,
+        items: [po.items[0]!, po.items[0]!],
+        subtotal: 210000,
+        gstAmount: null,
+        tdsAmount: null,
+        grandTotal: null,
+      }),
     ).toMatchObject({ quantity: 100, unit: "%", contractAmount: 210000 });
+  });
+
+  it("leaves out GST when the PO has none and flags totals that do not add up", () => {
+    expect(
+      buildWorkFromPo({ ...po, gstAmount: null, tdsAmount: null, grandTotal: 105000 }),
+    ).toMatchObject({
+      contractAmount: 105000,
+      warnings: [],
+    });
+    expect(buildWorkFromPo({ ...po, grandTotal: 222850 }).warnings).toHaveLength(1);
   });
 
   it("blocks stages above the order amount and files that are not POs", () => {

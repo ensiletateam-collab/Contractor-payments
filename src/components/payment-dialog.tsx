@@ -128,7 +128,9 @@ export function PaymentDialog({ work, onDone }: { work: PayableWork & { id: stri
             />
             <p className="text-xs text-muted-foreground">
               {entered > limit
-                ? `The most you can enter is ${inrExact(limit)}.`
+                ? type === "progress" && limit < totals.balance
+                  ? `Only ${inrExact(limit)} is verified and unpaid. To pay more, choose Advance.`
+                  : `The most you can enter is ${inrExact(limit)}.`
                 : `Contract balance after this payment: ${inrExact(totals.balance - entered)}`}
             </p>
           </div>
@@ -153,7 +155,7 @@ export function PaymentDialog({ work, onDone }: { work: PayableWork & { id: stri
             <Textarea id="payment-notes" name="notes" rows={2} />
           </div>
           <Button type="submit" disabled={saving || entered <= 0 || entered > limit}>
-            {saving ? "Saving…" : type === "advance" ? "Record advance" : "Record payment"}
+            {saving ? "Saving…" : type === "advance" ? "Mark advance as paid" : "Mark as paid"}
           </Button>
         </form>
       </DialogContent>

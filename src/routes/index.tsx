@@ -1,6 +1,7 @@
 ﻿import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { CheckSquare, Lock, ShieldCheck, Wallet } from "lucide-react";
 
@@ -40,14 +41,14 @@ function Index() {
 
   const steps = [
     { icon: CheckSquare, t: "Checklist", d: "Each stage has its own conditions" },
-    { icon: ShieldCheck, t: "Verify", d: "Supervisor confirms on site" },
+    { icon: ShieldCheck, t: "Verify", d: "Head of Operations confirms the work" },
     { icon: Lock, t: "Unlock", d: "Payment opens only when all are verified" },
     { icon: Wallet, t: "Pay", d: "Approved, paid and on record" },
   ];
   return (
     <div className="min-h-screen bg-sidebar text-sidebar-foreground">
       <div className="mx-auto flex max-w-5xl flex-col px-6 py-10">
-        <div className="font-display text-lg font-semibold text-sidebar-primary">Contractor payments</div>
+        <Logo onDark className="h-14 self-start" />
         <div className="py-20">
           <h1 className="max-w-3xl text-4xl font-semibold leading-tight text-sidebar-accent-foreground md:text-6xl">
             No stage verified,<br />no rupee released.

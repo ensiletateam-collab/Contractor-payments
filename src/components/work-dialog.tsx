@@ -208,7 +208,7 @@ function WorkForm({ projectId, onCreated }: { projectId: string; onCreated: () =
             <section aria-label="Payment stages">
               <h3 className="font-semibold">Payment stages</h3>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Stage amounts are calculated before GST.
+                Stage amounts are calculated on the PO grand total.
               </p>
               <ol className="mt-2 divide-y divide-border rounded-md border border-border text-sm">
                 {work.stages.map((stage, index) => (

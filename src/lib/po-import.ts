@@ -60,13 +60,22 @@ export function buildWorkFromPo(po: PurchaseOrder) {
       0,
     ),
   );
-  const contractAmount = round(po.subtotal ?? itemTotal);
+  const subtotal = round(po.subtotal ?? itemTotal);
+  const calculated = round(subtotal + (po.gstAmount ?? 0) - (po.tdsAmount ?? 0));
+  // Contractors are paid what the PO totals to, with whatever GST and TDS it includes.
+  const contractAmount = round(po.grandTotal ?? calculated);
   if (!po.isPurchaseOrder) problems.push("This file does not look like a purchase order.");
-  else if (!(contractAmount > 0)) problems.push("The order amount could not be read from this PO.");
-  else if (Math.abs(itemTotal - contractAmount) > 1)
-    warnings.push(
-      `The item lines add up to ₹${itemTotal}, but the PO subtotal is ₹${contractAmount}. The subtotal is used.`,
-    );
+  else if (!(contractAmount > 0)) problems.push("The total amount could not be read from this PO.");
+  else {
+    if (Math.abs(itemTotal - subtotal) > 1)
+      warnings.push(
+        `The item lines add up to ₹${itemTotal}, but the PO subtotal is ₹${subtotal}. Check the PO.`,
+      );
+    if (Math.abs(calculated - contractAmount) > 1)
+      warnings.push(
+        `The PO amounts add up to ₹${calculated}, but its grand total is ₹${contractAmount}. The grand total is used.`,
+      );
+  }
 
   // One quantity can only describe one item. Several items are tracked by percent.
   const single = po.items.length === 1 ? po.items[0] : undefined;
@@ -112,7 +121,7 @@ export function buildWorkFromPo(po: PurchaseOrder) {
     problems.push("The amount of a payment stage could not be read from this PO.");
   else if (staged - contractAmount > 1)
     problems.push(
-      `The payment stages add up to ₹${staged}, more than the PO amount before GST of ₹${contractAmount}.`,
+      `The payment stages add up to ₹${staged}, more than the PO grand total of ₹${contractAmount}.`,
     );
   else if (contractAmount - staged > 1)
     warnings.push(`The payment stages cover only ₹${staged} of ₹${contractAmount}.`);

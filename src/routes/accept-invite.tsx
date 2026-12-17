@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,7 +57,7 @@ function AcceptInvite() {
     <div className="flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
         <div className="mb-6">
-          <div className="font-display text-sm font-semibold text-primary">Contractor payments</div>
+          <Logo />
           <h1 className="mt-3 text-2xl font-semibold">Set up your account</h1>
           <p className="mt-1 text-sm text-muted-foreground">Choose a password to finish accepting your invitation.</p>
         </div>

@@ -129,7 +129,7 @@ function Accounts() {
                         {work.quantity != null && <p className="num mt-1 text-xs text-muted-foreground">{verified} of {Number(work.quantity)} {work.unit}</p>}
                         {reported != null && reported !== verified && (
                           <Link to="/works/$workId" params={{ workId: work.id }} className="num mt-1 block text-xs font-medium text-info hover:underline">
-                            {reported} {work.unit} reported, verify
+                            {reported} {work.unit} reported, not verified
                           </Link>
                         )}
                       </td>

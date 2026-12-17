@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,7 +62,7 @@ function AuthPage() {
   return (
     <div className="grid min-h-screen md:grid-cols-2">
       <div className="hidden flex-col justify-between bg-sidebar p-10 text-sidebar-foreground md:flex">
-        <div className="font-display text-lg font-semibold text-sidebar-primary">Contractor payments</div>
+        <Logo onDark className="h-14 self-start" />
         <p className="font-display text-3xl font-semibold leading-snug text-sidebar-accent-foreground">
           Every stage checked.<br />Every payment earned.
         </p>
@@ -70,6 +71,7 @@ function AuthPage() {
       <div className="flex items-center justify-center p-6">
         <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-card p-6 shadow-sm sm:p-8">
           <div className="mb-6">
+            <Logo className="mb-6 md:hidden" />
             <h1 className="text-2xl font-semibold">{forgotPassword ? "Reset password" : "Sign in"}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{forgotPassword ? "Enter your email and we will send you a reset link." : "Use the email and password from your administrator."}</p>
           </div>

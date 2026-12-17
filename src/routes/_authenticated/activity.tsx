@@ -40,7 +40,7 @@ function ActivityPage() {
   const [search, setSearch] = useState("");
   const { data, error, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ["activity", role, type, from, to, search],
-    enabled: me.isAdmin,
+    enabled: me.canSeeActivity,
     placeholderData: keepPreviousData,
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam }) => {
@@ -60,7 +60,7 @@ function ActivityPage() {
     getNextPageParam: (last) => (last.length === PAGE_SIZE ? (last.at(-1)?.created_at ?? null) : null),
   });
 
-  if (!me.isAdmin) return <Empty>Only a Super Admin can view activity.</Empty>;
+  if (!me.canSeeActivity) return <Empty>Only Head of Operations and Super Admins can view activity.</Empty>;
 
   const entries = data?.pages.flat() ?? [];
   const days = new Map<string, typeof entries>();

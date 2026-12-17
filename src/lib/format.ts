@@ -51,10 +51,10 @@ export const ROLE_GROUPS: Record<AssignableRole, AppRole[]> = {
 };
 export const ROLE_DESCRIPTIONS: Record<AssignableRole, string> = {
   super_admin: "Full access, including user accounts and all payments",
-  head_operations: "Creates projects, assigns site teams and approves stages",
+  head_operations: "Creates projects, assigns site teams, verifies site work and approves stages",
   purchaser: "Creates contractor work and manages purchase orders",
-  accountant: "Verifies progress and records payments",
-  site_supervisor: "Records site progress and photos for assigned projects only",
+  accountant: "Records payments for verified work",
+  site_supervisor: "Sees stages and reports completed work for assigned projects, without rates or amounts",
   design: "Views project work without any financial information",
 };
 /** Collapse stored roles, including older names, to the roles shown in the app. */

@@ -239,8 +239,7 @@ function QueuePanel({
                 <p className="num whitespace-nowrap text-lg font-semibold">{inr(row.stage.amount)}</p>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                <span className="text-xs text-muted-foreground">{row.work.sequential ? "Sequential stage" : "Independent stage"}</span>
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                 {canAct ? (
                   onApprove ? (
                     <Button size="sm" onClick={() => onApprove(row.stage.id)} disabled={busyId === row.stage.id}>

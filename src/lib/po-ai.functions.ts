@@ -39,6 +39,7 @@ const PROMPT = `Read this purchase order (PO) issued by an interior contracting 
   - amountValue: the percentage number for "percent", or rupees for "fixed".
   - tasks with source "po": the work the PO says must be finished before this payment, as short site instructions such as "Complete the GI frame work". Split a condition that names several pieces of work into one task each.
   - tasks with source "suggested": two or three practical site checks for that same work, based on the ordered items. Do not repeat the "po" tasks, state figures that are not in the PO, or include work from later stages.
+  - Never put prices, rates or percentages in a stage name or task: site staff see them.
   - An advance has no tasks unless the PO states a condition for it.`;
 
 export const extractPurchaseOrder = createServerFn({ method: "POST" })
